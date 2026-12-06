@@ -22,9 +22,11 @@ class Settings(BaseSettings):
 
     # Search & filter defaults
     search_radius_meters: float = 1500.0
+    max_search_radius_meters: float = 5000.0
     min_rating: float = 4.0
     min_review_count: int = 30
-    max_results: int = 10
+    max_results: int = 20
+    page_size: int = 5
     language_code: str = "zh-TW"
 
     # Optional public HTTPS base URL for proxying place photos without exposing API key

@@ -1,5 +1,6 @@
 """FastAPI entrypoint for Nearby Places LINE Bot."""
 
+from dataclasses import dataclass, field
 import logging
 import time
 from typing import Optional
@@ -21,9 +22,17 @@ from linebot.v3.webhooks import (
 )
 
 from app.config import Settings, get_settings
-from app.models import CATEGORIES, DEFAULT_CATEGORY_KEY, match_category_from_text
+from app.models import (
+    CATEGORIES,
+    DEFAULT_CATEGORY_KEY,
+    Place,
+    is_more_recommendations_text,
+    match_category_from_text,
+)
 from app.services.flex_builder import (
     build_category_selected_message,
+    build_need_location_for_more_message,
+    build_no_more_results_message,
     build_no_results_message,
     build_places_flex_message,
     build_quick_reply,
@@ -34,30 +43,88 @@ from app.services.places import GooglePlacesError, GooglePlacesService
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
 
-CATEGORY_TTL_SECONDS = 1800  # 30 minutes
+SESSION_TTL_SECONDS = 1800  # 30 minutes
+RADIUS_EXPANSION_STEPS = (1500.0, 3000.0, 5000.0)
 
 
-class UserCategoryStore:
-    """In-memory per-user category preference store with TTL."""
+@dataclass
+class UserSession:
+    """Per-user session storing last shared location, category, and pagination state."""
 
-    def __init__(self, ttl_seconds: int = CATEGORY_TTL_SECONDS) -> None:
+    category_key: str = DEFAULT_CATEGORY_KEY
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    current_radius: float = 1500.0
+    cached_places: list[Place] = field(default_factory=list)
+    shown_place_ids: set[str] = field(default_factory=set)
+    expires_at: float = 0.0
+
+    @property
+    def has_location(self) -> bool:
+        return self.latitude is not None and self.longitude is not None
+
+    def reset_search_state(self, initial_radius: float) -> None:
+        self.current_radius = initial_radius
+        self.cached_places = []
+        self.shown_place_ids = set()
+
+
+class UserSessionStore:
+    """In-memory per-user session store with TTL."""
+
+    def __init__(self, ttl_seconds: int = SESSION_TTL_SECONDS) -> None:
         self._ttl_seconds = ttl_seconds
-        self._store: dict[str, tuple[str, float]] = {}
+        self._store: dict[str, UserSession] = {}
 
-    def set(self, user_id: str, category_key: str) -> None:
-        self._store[user_id] = (category_key, time.monotonic() + self._ttl_seconds)
-
-    def get(self, user_id: Optional[str]) -> str:
+    def get(self, user_id: Optional[str]) -> Optional[UserSession]:
         if not user_id:
-            return DEFAULT_CATEGORY_KEY
-        entry = self._store.get(user_id)
-        if not entry:
-            return DEFAULT_CATEGORY_KEY
-        category_key, expires_at = entry
-        if time.monotonic() > expires_at:
+            return None
+        session = self._store.get(user_id)
+        if not session:
+            return None
+        if time.monotonic() > session.expires_at:
             self._store.pop(user_id, None)
-            return DEFAULT_CATEGORY_KEY
-        return category_key
+            return None
+        return session
+
+    def get_or_create(self, user_id: Optional[str], default_radius: float = 1500.0) -> UserSession:
+        existing = self.get(user_id)
+        if existing is not None:
+            existing.expires_at = time.monotonic() + self._ttl_seconds
+            return existing
+        session = UserSession(
+            current_radius=default_radius,
+            expires_at=time.monotonic() + self._ttl_seconds,
+        )
+        if user_id:
+            self._store[user_id] = session
+        return session
+
+
+def _next_radius(current_radius: float, max_radius: float) -> Optional[float]:
+    """Return the next larger search radius step, or None if already at max."""
+    for step in RADIUS_EXPANSION_STEPS:
+        if step > current_radius and step <= max_radius:
+            return step
+    if current_radius < max_radius:
+        return max_radius
+    return None
+
+
+def _take_unshown_batch(session: UserSession, page_size: int) -> list[Place]:
+    """Pop up to page_size unshown places from session.cached_places."""
+    batch: list[Place] = []
+    remaining: list[Place] = []
+    for place in session.cached_places:
+        if place.place_id in session.shown_place_ids:
+            continue
+        if len(batch) < page_size:
+            batch.append(place)
+            session.shown_place_ids.add(place.place_id)
+        else:
+            remaining.append(place)
+    session.cached_places = remaining
+    return batch
 
 
 def create_app(settings: Optional[Settings] = None) -> FastAPI:
@@ -69,15 +136,15 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             "FastAPI LINE Bot powered by Google Places API (New): "
             "4+ stars, >= 30 reviews, currently open, Haversine distance, and Flex Carousel."
         ),
-        version="1.0.0",
+        version="1.1.0",
     )
 
     places_service = GooglePlacesService(cfg)
-    category_store = UserCategoryStore()
+    session_store = UserSessionStore()
 
     app.state.settings = cfg
     app.state.places_service = places_service
-    app.state.category_store = category_store
+    app.state.session_store = session_store
 
     @app.get("/health")
     async def health() -> dict[str, str]:
@@ -129,7 +196,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                     event=event,
                     line_bot_api=line_bot_api,
                     places_service=app.state.places_service,
-                    category_store=app.state.category_store,
+                    session_store=app.state.session_store,
                     cfg=cfg,
                 )
 
@@ -138,11 +205,75 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     return app
 
 
+async def _search_and_build_reply(
+    session: UserSession,
+    places_service: GooglePlacesService,
+    cfg: Settings,
+    *,
+    is_more_request: bool = False,
+):
+    """Fetch places (from cache or Google Places API with radius expansion) and build reply."""
+    category = CATEGORIES[session.category_key]
+    assert session.latitude is not None and session.longitude is not None
+
+    if is_more_request:
+        batch = _take_unshown_batch(session, cfg.page_size)
+        while not batch:
+            next_r = _next_radius(session.current_radius, cfg.max_search_radius_meters)
+            if next_r is None:
+                return build_no_more_results_message(
+                    category=category,
+                    max_radius_meters=cfg.max_search_radius_meters,
+                )
+            session.current_radius = next_r
+            places = await places_service.search_nearby(
+                latitude=session.latitude,
+                longitude=session.longitude,
+                category_key=session.category_key,
+                radius_meters=session.current_radius,
+            )
+            session.cached_places = [
+                p for p in places if p.place_id not in session.shown_place_ids
+            ]
+            batch = _take_unshown_batch(session, cfg.page_size)
+
+        return build_places_flex_message(
+            places=batch,
+            category=category,
+            public_base_url=cfg.public_base_url,
+        )
+
+    # Fresh search for current location & category
+    session.reset_search_state(initial_radius=cfg.search_radius_meters)
+    places = await places_service.search_nearby(
+        latitude=session.latitude,
+        longitude=session.longitude,
+        category_key=session.category_key,
+        radius_meters=session.current_radius,
+    )
+    session.cached_places = places
+    batch = _take_unshown_batch(session, cfg.page_size)
+
+    if not batch:
+        return build_no_results_message(
+            category=category,
+            radius_meters=session.current_radius,
+            min_rating=cfg.min_rating,
+            min_review_count=cfg.min_review_count,
+        )
+
+    return build_places_flex_message(
+        places=batch,
+        category=category,
+        public_base_url=cfg.public_base_url,
+    )
+
+
 async def _handle_message_event(
     event: MessageEvent,
     line_bot_api: AsyncMessagingApi,
     places_service: GooglePlacesService,
-    category_store: UserCategoryStore,
+    session_store: UserSessionStore,
     cfg: Settings,
 ) -> None:
     """Dispatch incoming LINE text and location messages."""
@@ -150,13 +281,15 @@ async def _handle_message_event(
     message = event.message
 
     if isinstance(message, LocationMessageContent):
-        category_key = category_store.get(user_id)
-        category = CATEGORIES[category_key]
+        session = session_store.get_or_create(user_id, default_radius=cfg.search_radius_meters)
+        session.latitude = message.latitude
+        session.longitude = message.longitude
         try:
-            places = await places_service.search_nearby(
-                latitude=message.latitude,
-                longitude=message.longitude,
-                category_key=category_key,
+            reply = await _search_and_build_reply(
+                session=session,
+                places_service=places_service,
+                cfg=cfg,
+                is_more_request=False,
             )
         except GooglePlacesError as exc:
             logger.exception("Google Places API call failed: %s", exc)
@@ -164,20 +297,6 @@ async def _handle_message_event(
                 text="抱歉，查詢附近地點時發生錯誤，請稍後再試一次 🙏",
                 quick_reply=build_quick_reply(include_location=True),
             )
-        else:
-            if not places:
-                reply = build_no_results_message(
-                    category=category,
-                    radius_meters=cfg.search_radius_meters,
-                    min_rating=cfg.min_rating,
-                    min_review_count=cfg.min_review_count,
-                )
-            else:
-                reply = build_places_flex_message(
-                    places=places,
-                    category=category,
-                    public_base_url=cfg.public_base_url,
-                )
 
         await line_bot_api.reply_message(
             ReplyMessageRequest(reply_token=event.reply_token, messages=[reply])
@@ -185,13 +304,52 @@ async def _handle_message_event(
         return
 
     if isinstance(message, TextMessageContent):
+        if is_more_recommendations_text(message.text):
+            session = session_store.get(user_id)
+            if session is None or not session.has_location:
+                reply = build_need_location_for_more_message()
+            else:
+                try:
+                    reply = await _search_and_build_reply(
+                        session=session,
+                        places_service=places_service,
+                        cfg=cfg,
+                        is_more_request=True,
+                    )
+                except GooglePlacesError as exc:
+                    logger.exception("Google Places API call failed: %s", exc)
+                    reply = TextMessage(
+                        text="抱歉，載入更多推薦時發生錯誤，請稍後再試一次 🙏",
+                        quick_reply=build_quick_reply(include_location=True, include_more=True),
+                    )
+            await line_bot_api.reply_message(
+                ReplyMessageRequest(reply_token=event.reply_token, messages=[reply])
+            )
+            return
+
         matched_category = match_category_from_text(message.text)
         if matched_category:
-            if user_id:
-                category_store.set(user_id, matched_category.key)
-            reply = build_category_selected_message(matched_category)
+            session = session_store.get_or_create(user_id, default_radius=cfg.search_radius_meters)
+            session.category_key = matched_category.key
+            if session.has_location:
+                try:
+                    reply = await _search_and_build_reply(
+                        session=session,
+                        places_service=places_service,
+                        cfg=cfg,
+                        is_more_request=False,
+                    )
+                except GooglePlacesError as exc:
+                    logger.exception("Google Places API call failed: %s", exc)
+                    reply = TextMessage(
+                        text="抱歉，查詢附近地點時發生錯誤，請稍後再試一次 🙏",
+                        quick_reply=build_quick_reply(include_location=True),
+                    )
+            else:
+                reply = build_category_selected_message(matched_category)
         else:
-            current_key = category_store.get(user_id)
+            session = session_store.get(user_id)
+            current_key = session.category_key if session else DEFAULT_CATEGORY_KEY
             reply = build_welcome_message(CATEGORIES[current_key])
 
         await line_bot_api.reply_message(

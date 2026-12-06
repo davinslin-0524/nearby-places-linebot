@@ -75,6 +75,24 @@ CATEGORIES: dict[str, PlaceCategory] = {
 
 DEFAULT_CATEGORY_KEY = "restaurant"
 
+MORE_RECOMMENDATIONS_KEYWORDS: tuple[str, ...] = (
+    "我要更多推薦",
+    "更多推薦",
+    "再推薦",
+    "換一批",
+    "下一批",
+    "更多",
+    "more",
+)
+
+
+def is_more_recommendations_text(text: str) -> bool:
+    """Return True if the user is asking for more recommendations at their last location."""
+    normalized = text.strip().lower()
+    if not normalized:
+        return False
+    return any(kw in normalized for kw in MORE_RECOMMENDATIONS_KEYWORDS)
+
 
 def match_category_from_text(text: str) -> Optional[PlaceCategory]:
     """Match a user text message to a PlaceCategory, or return None."""
