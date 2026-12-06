@@ -34,7 +34,7 @@ CATEGORIES: dict[str, PlaceCategory] = {
             "ramen_restaurant",
             "sandwich_shop",
         ),
-        keywords=("小吃", "麵", "拉麵", "滷肉飯", "早餐", "宵夜", "快餐", "外帶", "snack"),
+        keywords=("小吃", "小吃店", "麵", "拉麵", "滷肉飯", "早餐", "宵夜", "快餐", "外帶", "snack"),
     ),
     "family_park": PlaceCategory(
         key="family_park",
@@ -45,10 +45,10 @@ CATEGORIES: dict[str, PlaceCategory] = {
     ),
     "attraction": PlaceCategory(
         key="attraction",
-        label="熱門景點",
+        label="觀光景點",
         emoji="🧭",
         included_types=("tourist_attraction", "museum", "art_gallery"),
-        keywords=("熱門景點", "景點", "博物館", "美術館", "逛逛", "觀光", "打卡", "attraction", "museum"),
+        keywords=("觀光景點", "熱門景點", "景點", "博物館", "美術館", "逛逛", "觀光", "打卡", "attraction", "museum"),
     ),
     "cafe": PlaceCategory(
         key="cafe",
