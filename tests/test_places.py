@@ -1,0 +1,91 @@
+"""Tests for Google Places API (New) parsing, filtering, and Haversine sorting."""
+
+import httpx
+import pytest
+
+from app.config import Settings
+from app.services.places import GooglePlacesService, parse_and_filter_places
+
+ORIGIN_LAT = 25.033964
+ORIGIN_LNG = 121.564468
+
+
+def _make_raw_place(
+    place_id: str,
+    name: str,
+    lat: float,
+    lng: float,
+    rating: float,
+    reviews: int,
+    open_now: bool,
+    price_level: str = "PRICE_LEVEL_MODERATE",
+) -> dict:
+    return {
+        "id": place_id,
+        "displayName": {"text": name, "languageCode": "zh-TW"},
+        "formattedAddress": f"台北市信義區測試路 {place_id} 號",
+        "location": {"latitude": lat, "longitude": lng},
+        "rating": rating,
+        "userRatingCount": reviews,
+        "currentOpeningHours": {"openNow": open_now},
+        "priceLevel": price_level,
+        "googleMapsUri": f"https://maps.google.com/?cid={place_id}",
+        "primaryTypeDisplayName": {"text": "餐廳"},
+        "photos": [{"name": f"places/{place_id}/photos/abc123"}],
+        "nationalPhoneNumber": "02 2345 6789",
+    }
+
+
+def test_parse_and_filter_places_enforces_criteria_and_sorts_by_distance() -> None:
+    raw = [
+        # Valid & farther (~400m)
+        _make_raw_place("far", "遠一點的好店", 25.0375, 121.564468, 4.8, 500, True),
+        # Valid & closer (~115m)
+        _make_raw_place("near", "最近的好店", 25.0350, 121.564468, 4.3, 120, True),
+        # Excluded: rating < 4.0
+        _make_raw_place("low_rating", "低分店", 25.0341, 121.564468, 3.9, 200, True),
+        # Excluded: userRatingCount < 30
+        _make_raw_place("few_reviews", "少評論店", 25.0341, 121.564468, 4.9, 29, True),
+        # Excluded: not open now
+        _make_raw_place("closed", "已打烊店", 25.0341, 121.564468, 4.7, 300, False),
+        # Boundary: exact 4.0 rating and 30 reviews, open -> included
+        _make_raw_place("boundary", "剛好達標店", 25.0360, 121.564468, 4.0, 30, True),
+    ]
+
+    result = parse_and_filter_places(raw, ORIGIN_LAT, ORIGIN_LNG)
+
+    assert [p.place_id for p in result] == ["near", "boundary", "far"]
+    assert result[0].distance_meters < result[1].distance_meters < result[2].distance_meters
+    assert result[0].price_level == "$$"
+    assert result[0].open_now is True
+
+
+@pytest.mark.asyncio
+async def test_google_places_service_search_nearby_uses_new_api() -> None:
+    captured = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["url"] = str(request.url)
+        captured["api_key"] = request.headers.get("x-goog-api-key")
+        captured["field_mask"] = request.headers.get("x-goog-fieldmask")
+        return httpx.Response(
+            200,
+            json={
+                "places": [
+                    _make_raw_place("p1", "信義咖啡", 25.0345, 121.5645, 4.5, 88, True)
+                ]
+            },
+        )
+
+    transport = httpx.MockTransport(handler)
+    settings = Settings(google_places_api_key="test-key")
+
+    async with httpx.AsyncClient(transport=transport) as client:
+        service = GooglePlacesService(settings, client=client)
+        places = await service.search_nearby(ORIGIN_LAT, ORIGIN_LNG, category_key="cafe")
+
+    assert captured["url"] == "https://places.googleapis.com/v1/places:searchNearby"
+    assert captured["api_key"] == "test-key"
+    assert "places.currentOpeningHours" in captured["field_mask"]
+    assert len(places) == 1
+    assert places[0].name == "信義咖啡"

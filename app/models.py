@@ -1,0 +1,89 @@
+"""Domain models and category mappings."""
+
+from dataclasses import dataclass
+from typing import Optional
+
+
+@dataclass(frozen=True)
+class PlaceCategory:
+    """Category definition mapping user-friendly labels to Google Places API (New) types."""
+
+    key: str
+    label: str
+    emoji: str
+    included_types: tuple[str, ...]
+    keywords: tuple[str, ...]
+
+
+CATEGORIES: dict[str, PlaceCategory] = {
+    "restaurant": PlaceCategory(
+        key="restaurant",
+        label="餐廳美食",
+        emoji="🍽️",
+        included_types=("restaurant",),
+        keywords=("餐廳", "美食", "吃飯", "晚餐", "午餐", "restaurant", "food"),
+    ),
+    "cafe": PlaceCategory(
+        key="cafe",
+        label="咖啡廳",
+        emoji="☕",
+        included_types=("cafe", "coffee_shop"),
+        keywords=("咖啡", "咖啡廳", "下午茶", "cafe", "coffee"),
+    ),
+    "bakery": PlaceCategory(
+        key="bakery",
+        label="甜點麵包",
+        emoji="🥐",
+        included_types=("bakery", "dessert_shop"),
+        keywords=("甜點", "麵包", "蛋糕", "bakery", "dessert"),
+    ),
+    "bar": PlaceCategory(
+        key="bar",
+        label="酒吧餐酒",
+        emoji="🍸",
+        included_types=("bar", "pub"),
+        keywords=("酒吧", "餐酒館", "喝酒", "bar", "pub"),
+    ),
+    "attraction": PlaceCategory(
+        key="attraction",
+        label="景點走走",
+        emoji="🧭",
+        included_types=("tourist_attraction", "park", "museum"),
+        keywords=("景點", "公園", "博物館", "逛逛", "attraction"),
+    ),
+}
+
+DEFAULT_CATEGORY_KEY = "restaurant"
+
+
+def match_category_from_text(text: str) -> Optional[PlaceCategory]:
+    """Match a user text message to a PlaceCategory, or return None."""
+    normalized = text.strip().lower()
+    if not normalized:
+        return None
+    for category in CATEGORIES.values():
+        if normalized == category.key:
+            return category
+        if any(kw in normalized for kw in category.keywords):
+            return category
+    return None
+
+
+@dataclass
+class Place:
+    """Normalized representation of a nearby Google Place."""
+
+    place_id: str
+    name: str
+    address: str
+    latitude: float
+    longitude: float
+    rating: float
+    user_rating_count: int
+    open_now: bool
+    distance_meters: float
+    google_maps_uri: str
+    primary_type: str = ""
+    price_level: str = ""
+    phone_number: Optional[str] = None
+    photo_name: Optional[str] = None

@@ -1,0 +1,315 @@
+"""LINE Flex Message Carousel and Quick Reply builders."""
+
+import re
+from typing import Any, Optional
+from urllib.parse import quote
+
+from linebot.v3.messaging import (
+    FlexContainer,
+    FlexMessage,
+    LocationAction,
+    MessageAction,
+    QuickReply,
+    QuickReplyItem,
+    TextMessage,
+)
+
+from app.models import CATEGORIES, Place, PlaceCategory
+from app.utils.geo import format_distance
+
+
+def build_quick_reply(include_location: bool = True) -> QuickReply:
+    """Build Quick Reply items for sharing location and choosing place categories."""
+    items: list[QuickReplyItem] = []
+    if include_location:
+        items.append(
+            QuickReplyItem(
+                action=LocationAction(label="📍 分享目前位置"),
+            )
+        )
+    for category in CATEGORIES.values():
+        items.append(
+            QuickReplyItem(
+                action=MessageAction(
+                    label=f"{category.emoji} {category.label}",
+                    text=category.label,
+                )
+            )
+        )
+    return QuickReply(items=items)
+
+
+def _resolve_photo_url(place: Place, public_base_url: str) -> Optional[str]:
+    """Build a safe HTTPS photo proxy URL if PUBLIC_BASE_URL is configured."""
+    if not place.photo_name or not public_base_url:
+        return None
+    base = public_base_url.rstrip("/")
+    if not base.startswith("https://"):
+        return None
+    encoded_name = quote(place.photo_name, safe="")
+    return f"{base}/api/photo?name={encoded_name}"
+
+
+def _format_tel_uri(phone_number: str) -> Optional[str]:
+    """Convert a phone number into a valid tel: URI."""
+    cleaned = re.sub(r"[^\d+]", "", phone_number)
+    if not cleaned:
+        return None
+    return f"tel:{cleaned}"
+
+
+def build_place_bubble(place: Place, public_base_url: str = "") -> dict[str, Any]:
+    """Create a single LINE Flex Bubble dictionary for a Place."""
+    distance_text = format_distance(place.distance_meters)
+    category_tag = place.primary_type or "精選地點"
+
+    # Top badges row: Open status + Category + Haversine Distance
+    badge_row_contents: list[dict[str, Any]] = [
+        {
+            "type": "box",
+            "layout": "baseline",
+            "backgroundColor": "#DCFCE7",
+            "cornerRadius": "md",
+            "paddingAll": "4px",
+            "paddingStart": "8px",
+            "paddingEnd": "8px",
+            "flex": 0,
+            "contents": [
+                {
+                    "type": "text",
+                    "text": "● 營業中",
+                    "size": "xxs",
+                    "weight": "bold",
+                    "color": "#15803D",
+                    "flex": 0,
+                }
+            ],
+        },
+        {
+            "type": "text",
+            "text": category_tag,
+            "size": "xs",
+            "color": "#64748B",
+            "gravity": "center",
+            "margin": "sm",
+            "flex": 1,
+            "wrap": False,
+        },
+        {
+            "type": "text",
+            "text": f"📍 {distance_text}",
+            "size": "xs",
+            "weight": "bold",
+            "color": "#2563EB",
+            "align": "end",
+            "gravity": "center",
+            "flex": 0,
+        },
+    ]
+
+    # Rating & review count row
+    rating_contents: list[dict[str, Any]] = [
+        {
+            "type": "text",
+            "text": f"★ {place.rating:.1f}",
+            "size": "md",
+            "weight": "bold",
+            "color": "#D97706",
+            "flex": 0,
+        },
+        {
+            "type": "text",
+            "text": f"({place.user_rating_count:,} 則評論)",
+            "size": "xs",
+            "color": "#64748B",
+            "margin": "sm",
+            "flex": 0,
+        },
+    ]
+    if place.price_level:
+        rating_contents.append(
+            {
+                "type": "text",
+                "text": f"· {place.price_level}",
+                "size": "xs",
+                "color": "#475569",
+                "margin": "sm",
+                "flex": 0,
+            }
+        )
+
+    body_contents: list[dict[str, Any]] = [
+        {
+            "type": "box",
+            "layout": "horizontal",
+            "alignItems": "center",
+            "contents": badge_row_contents,
+        },
+        {
+            "type": "text",
+            "text": place.name,
+            "weight": "bold",
+            "size": "lg",
+            "color": "#0F172A",
+            "margin": "md",
+            "wrap": True,
+            "maxLines": 2,
+        },
+        {
+            "type": "box",
+            "layout": "baseline",
+            "margin": "sm",
+            "contents": rating_contents,
+        },
+        {
+            "type": "separator",
+            "margin": "md",
+            "color": "#E2E8F0",
+        },
+        {
+            "type": "text",
+            "text": place.address,
+            "size": "xs",
+            "color": "#475569",
+            "margin": "md",
+            "wrap": True,
+            "maxLines": 2,
+        },
+    ]
+
+    footer_contents: list[dict[str, Any]] = [
+        {
+            "type": "button",
+            "style": "primary",
+            "color": "#0F766E",
+            "height": "sm",
+            "action": {
+                "type": "uri",
+                "label": "🗺️ Google Maps 導航",
+                "uri": place.google_maps_uri,
+            },
+        }
+    ]
+
+    if place.phone_number:
+        tel_uri = _format_tel_uri(place.phone_number)
+        if tel_uri:
+            footer_contents.append(
+                {
+                    "type": "button",
+                    "style": "secondary",
+                    "height": "sm",
+                    "margin": "sm",
+                    "action": {
+                        "type": "uri",
+                        "label": f"📞 {place.phone_number}",
+                        "uri": tel_uri,
+                    },
+                }
+            )
+
+    bubble: dict[str, Any] = {
+        "type": "bubble",
+        "size": "kilo",
+        "body": {
+            "type": "box",
+            "layout": "vertical",
+            "paddingAll": "16px",
+            "contents": body_contents,
+        },
+        "footer": {
+            "type": "box",
+            "layout": "vertical",
+            "spacing": "xs",
+            "paddingAll": "12px",
+            "contents": footer_contents,
+        },
+    }
+
+    photo_url = _resolve_photo_url(place, public_base_url)
+    if photo_url:
+        bubble["hero"] = {
+            "type": "image",
+            "url": photo_url,
+            "size": "full",
+            "aspectRatio": "16:10",
+            "aspectMode": "cover",
+            "action": {
+                "type": "uri",
+                "uri": place.google_maps_uri,
+            },
+        }
+
+    return bubble
+
+
+def build_places_carousel_dict(
+    places: list[Place],
+    public_base_url: str = "",
+) -> dict[str, Any]:
+    """Build a LINE Flex Carousel container dictionary (max 12 bubbles)."""
+    bubbles = [
+        build_place_bubble(place, public_base_url=public_base_url)
+        for place in places[:12]
+    ]
+    return {
+        "type": "carousel",
+        "contents": bubbles,
+    }
+
+
+def build_places_flex_message(
+    places: list[Place],
+    category: PlaceCategory,
+    public_base_url: str = "",
+) -> FlexMessage:
+    """Build a LINE FlexMessage containing the nearby places carousel and Quick Reply."""
+    carousel_dict = build_places_carousel_dict(places, public_base_url=public_base_url)
+    alt_text = f"附近找到 {len(places)} 間營業中且 4★ 以上的{category.label}"
+    return FlexMessage(
+        alt_text=alt_text,
+        contents=FlexContainer.from_dict(carousel_dict),
+        quick_reply=build_quick_reply(include_location=True),
+    )
+
+
+def build_no_results_message(
+    category: PlaceCategory,
+    radius_meters: float,
+    min_rating: float,
+    min_review_count: int,
+) -> TextMessage:
+    """Build a friendly empty-state message with Quick Reply options."""
+    radius_text = format_distance(radius_meters)
+    return TextMessage(
+        text=(
+            f"在方圓 {radius_text} 內沒有找到符合條件的{category.emoji} {category.label}\n"
+            f"（條件：⭐ {min_rating:.1f} 星以上、💬 評論數 ≥ {min_review_count}、🟢 營業中）。\n\n"
+            "可以點選下方切換其他分類，或重新分享位置試試看！"
+        ),
+        quick_reply=build_quick_reply(include_location=True),
+    )
+
+
+def build_category_selected_message(category: PlaceCategory) -> TextMessage:
+    """Acknowledge category selection and prompt the user to share their location."""
+    return TextMessage(
+        text=(
+            f"已切換搜尋分類為 {category.emoji} {category.label}！\n"
+            "請點擊下方「📍 分享目前位置」，我會幫你找附近 4★ 以上、評論 ≥ 30 且營業中的好去處。"
+        ),
+        quick_reply=build_quick_reply(include_location=True),
+    )
+
+
+def build_welcome_message(current_category: PlaceCategory) -> TextMessage:
+    """Build a usage prompt asking the user to share their location."""
+    return TextMessage(
+        text=(
+            "👋 嗨！我是附近高評價地點搜尋小幫手。\n\n"
+            f"目前搜尋分類：{current_category.emoji} {current_category.label}\n"
+            "篩選標準：⭐ 4.0 星以上 ｜ 💬 評論 ≥ 30 ｜ 🟢 營業中\n\n"
+            "直接點擊下方「📍 分享目前位置」，或先選擇你想找的分類吧！"
+        ),
+        quick_reply=build_quick_reply(include_location=True),
+    )
