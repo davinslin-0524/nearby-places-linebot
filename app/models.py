@@ -18,10 +18,23 @@ class PlaceCategory:
 CATEGORIES: dict[str, PlaceCategory] = {
     "restaurant": PlaceCategory(
         key="restaurant",
-        label="餐廳美食",
+        label="餐廳",
         emoji="🍽️",
         included_types=("restaurant",),
-        keywords=("餐廳", "美食", "吃飯", "晚餐", "午餐", "restaurant", "food"),
+        keywords=("餐廳", "吃飯", "晚餐", "午餐", "聚餐", "restaurant", "food"),
+    ),
+    "snack": PlaceCategory(
+        key="snack",
+        label="小吃",
+        emoji="🍜",
+        included_types=(
+            "fast_food_restaurant",
+            "meal_takeaway",
+            "breakfast_restaurant",
+            "ramen_restaurant",
+            "sandwich_shop",
+        ),
+        keywords=("小吃", "麵", "拉麵", "滷肉飯", "早餐", "宵夜", "快餐", "外帶", "snack"),
     ),
     "cafe": PlaceCategory(
         key="cafe",

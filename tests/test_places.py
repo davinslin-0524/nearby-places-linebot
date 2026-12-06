@@ -4,6 +4,7 @@ import httpx
 import pytest
 
 from app.config import Settings
+from app.models import match_category_from_text
 from app.services.places import GooglePlacesService, parse_and_filter_places
 
 ORIGIN_LAT = 25.033964
@@ -89,3 +90,15 @@ async def test_google_places_service_search_nearby_uses_new_api() -> None:
     assert "places.currentOpeningHours" in captured["field_mask"]
     assert len(places) == 1
     assert places[0].name == "信義咖啡"
+
+
+def test_match_category_restaurant_and_snack() -> None:
+    restaurant = match_category_from_text("餐廳")
+    snack = match_category_from_text("小吃")
+
+    assert restaurant is not None and restaurant.key == "restaurant"
+    assert restaurant.label == "餐廳"
+    assert snack is not None and snack.key == "snack"
+    assert snack.label == "小吃"
+    assert "fast_food_restaurant" in snack.included_types
+
