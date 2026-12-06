@@ -57,12 +57,19 @@ CATEGORIES: dict[str, PlaceCategory] = {
         included_types=("bar", "pub"),
         keywords=("酒吧", "餐酒館", "喝酒", "bar", "pub"),
     ),
+    "family_park": PlaceCategory(
+        key="family_park",
+        label="親子公園",
+        emoji="🏞️",
+        included_types=("park", "playground", "zoo", "aquarium", "amusement_park"),
+        keywords=("親子公園", "親子", "公園", "溜滑梯", "放電", "動物園", "水族館", "park", "playground"),
+    ),
     "attraction": PlaceCategory(
         key="attraction",
-        label="景點走走",
+        label="熱門景點",
         emoji="🧭",
-        included_types=("tourist_attraction", "park", "museum"),
-        keywords=("景點", "公園", "博物館", "逛逛", "attraction"),
+        included_types=("tourist_attraction", "museum", "art_gallery"),
+        keywords=("熱門景點", "景點", "博物館", "美術館", "逛逛", "觀光", "打卡", "attraction", "museum"),
     ),
 }
 
