@@ -36,6 +36,20 @@ CATEGORIES: dict[str, PlaceCategory] = {
         ),
         keywords=("小吃", "麵", "拉麵", "滷肉飯", "早餐", "宵夜", "快餐", "外帶", "snack"),
     ),
+    "family_park": PlaceCategory(
+        key="family_park",
+        label="親子公園",
+        emoji="🏞️",
+        included_types=("park", "playground", "zoo", "aquarium", "amusement_park"),
+        keywords=("親子公園", "親子", "公園", "溜滑梯", "放電", "動物園", "水族館", "park", "playground"),
+    ),
+    "attraction": PlaceCategory(
+        key="attraction",
+        label="熱門景點",
+        emoji="🧭",
+        included_types=("tourist_attraction", "museum", "art_gallery"),
+        keywords=("熱門景點", "景點", "博物館", "美術館", "逛逛", "觀光", "打卡", "attraction", "museum"),
+    ),
     "cafe": PlaceCategory(
         key="cafe",
         label="咖啡廳",
@@ -56,20 +70,6 @@ CATEGORIES: dict[str, PlaceCategory] = {
         emoji="🍸",
         included_types=("bar", "pub"),
         keywords=("酒吧", "餐酒館", "喝酒", "bar", "pub"),
-    ),
-    "family_park": PlaceCategory(
-        key="family_park",
-        label="親子公園",
-        emoji="🏞️",
-        included_types=("park", "playground", "zoo", "aquarium", "amusement_park"),
-        keywords=("親子公園", "親子", "公園", "溜滑梯", "放電", "動物園", "水族館", "park", "playground"),
-    ),
-    "attraction": PlaceCategory(
-        key="attraction",
-        label="熱門景點",
-        emoji="🧭",
-        included_types=("tourist_attraction", "museum", "art_gallery"),
-        keywords=("熱門景點", "景點", "博物館", "美術館", "逛逛", "觀光", "打卡", "attraction", "museum"),
     ),
 }
 
