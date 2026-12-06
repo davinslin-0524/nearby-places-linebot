@@ -1,0 +1,16 @@
+.git
+.gitignore
+.venv
+venv
+env
+__pycache__
+*.pyc
+*.pyo
+.pytest_cache
+.env
+.env.*
+tests
+README.md
+scripts
+cloudbuild.yaml
+.DS_Store
