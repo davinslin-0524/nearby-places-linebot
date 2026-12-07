@@ -109,3 +109,13 @@ def test_match_category_restaurant_and_snack() -> None:
     assert attraction.label == "觀光景點"
     assert "tourist_attraction" in attraction.included_types
 
+    for kw in ("小食/零食吧", "台灣菜", "熟食店", "小吃攤", "麵店"):
+        matched = match_category_from_text(kw)
+        assert matched is not None and matched.key == "snack"
+
+    for kw in ("冰品飲料", "點心", "冰淇淋", "甜品店", "冰品飲料店"):
+        matched = match_category_from_text(kw)
+        assert matched is not None and matched.key == "drinks_ice"
+        assert matched.label == "冰品飲料"
+
+
