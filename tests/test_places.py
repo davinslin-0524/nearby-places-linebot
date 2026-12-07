@@ -5,7 +5,11 @@ import pytest
 
 from app.config import Settings
 from app.models import match_category_from_text
-from app.services.places import GooglePlacesService, parse_and_filter_places
+from app.services.places import (
+    GooglePlacesService,
+    extract_today_hours,
+    parse_and_filter_places,
+)
 
 ORIGIN_LAT = 25.033964
 ORIGIN_LNG = 121.564468
@@ -136,6 +140,39 @@ def test_match_category_restaurant_and_snack() -> None:
         matched = match_category_from_text(kw)
         assert matched is not None and matched.key == "souvenir"
         assert matched.label == "伴手禮"
+
+
+def test_extract_today_hours_weekday_descriptions_and_periods() -> None:
+    opening_from_desc = {
+        "openNow": True,
+        "weekdayDescriptions": [
+            "星期一: 09:00 – 18:00",
+            "星期二: 11:30 – 14:30, 17:30 – 21:30",
+            "星期三: 24 小時營業",
+            "星期四: 09:00 – 18:00",
+            "星期五: 09:00 – 21:00",
+            "星期六: 09:00 – 21:00",
+            "星期日: 09:00 – 18:00",
+        ],
+    }
+    assert extract_today_hours(opening_from_desc, weekday_index=0) == "09:00 至 18:00"
+    assert (
+        extract_today_hours(opening_from_desc, weekday_index=1)
+        == "11:30 至 14:30、17:30 至 21:30"
+    )
+    assert extract_today_hours(opening_from_desc, weekday_index=2) == "24 小時營業"
+
+    opening_from_periods = {
+        "openNow": True,
+        "periods": [
+            {
+                "open": {"day": 1, "hour": 10, "minute": 0},
+                "close": {"day": 1, "hour": 19, "minute": 30},
+            }
+        ],
+    }
+    assert extract_today_hours(opening_from_periods, weekday_index=0) == "10:00 至 19:30"
+
 
 
 

@@ -179,3 +179,4 @@ class Place:
     price_level: str = ""
     phone_number: Optional[str] = None
     photo_name: Optional[str] = None
+    today_hours: Optional[str] = None

@@ -189,6 +189,19 @@ def build_place_bubble(place: Place, public_base_url: str = "") -> dict[str, Any
         },
     ]
 
+    if place.today_hours:
+        body_contents.append(
+            {
+                "type": "text",
+                "text": f"🕒 營業時間：{place.today_hours}",
+                "size": "xs",
+                "color": "#334155",
+                "margin": "sm",
+                "wrap": True,
+                "maxLines": 2,
+            }
+        )
+
     footer_contents: list[dict[str, Any]] = [
         {
             "type": "button",

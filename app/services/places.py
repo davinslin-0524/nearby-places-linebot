@@ -1,5 +1,7 @@
 """Google Places API (New) client with filtering and Haversine distance sorting."""
 
+from datetime import datetime, timedelta, timezone
+import re
 from typing import Any, Optional
 from urllib.parse import quote_plus
 
@@ -8,6 +10,8 @@ import httpx
 from app.config import Settings
 from app.models import CATEGORIES, DEFAULT_CATEGORY_KEY, Place
 from app.utils.geo import haversine_distance_meters
+
+TAIPEI_TZ = timezone(timedelta(hours=8))
 
 PLACES_NEARBY_URL = "https://places.googleapis.com/v1/places:searchNearby"
 PLACES_PHOTO_BASE_URL = "https://places.googleapis.com/v1"
@@ -40,6 +44,53 @@ PRICE_LEVEL_MAP: dict[str, str] = {
 
 class GooglePlacesError(Exception):
     """Raised when Google Places API (New) returns an error."""
+
+
+def extract_today_hours(
+    opening_hours: dict[str, Any],
+    weekday_index: Optional[int] = None,
+) -> Optional[str]:
+    """Extract and format today's opening hours (e.g. '09:00 至 18:00').
+
+    weekday_index follows Python's datetime.weekday(): Monday=0 .. Sunday=6.
+    """
+    if not opening_hours:
+        return None
+
+    idx = weekday_index if weekday_index is not None else datetime.now(TAIPEI_TZ).weekday()
+
+    weekday_descriptions = opening_hours.get("weekdayDescriptions")
+    if isinstance(weekday_descriptions, list) and len(weekday_descriptions) == 7:
+        raw_desc = str(weekday_descriptions[idx]).strip()
+        # Strip leading weekday label such as "星期一:" or "Monday:"
+        parts = re.split(r"[:：]", raw_desc, maxsplit=1)
+        hours_part = parts[1].strip() if len(parts) == 2 else raw_desc
+        if hours_part:
+            formatted = re.sub(r"\s*[–—\-~～]\s*", " 至 ", hours_part)
+            formatted = re.sub(r"\s*,\s*", "、", formatted)
+            return formatted
+
+    periods = opening_hours.get("periods")
+    if isinstance(periods, list) and periods:
+        # Google Places API uses 0=Sunday, 1=Monday, ..., 6=Saturday
+        google_day = (idx + 1) % 7
+        spans: list[str] = []
+        for period in periods:
+            open_info = period.get("open") or {}
+            close_info = period.get("close")
+            if open_info.get("day") != google_day:
+                continue
+            if close_info is None:
+                return "24 小時營業"
+            oh = int(open_info.get("hour", 0))
+            om = int(open_info.get("minute", 0))
+            ch = int(close_info.get("hour", 0))
+            cm = int(close_info.get("minute", 0))
+            spans.append(f"{oh:02d}:{om:02d} 至 {ch:02d}:{cm:02d}")
+        if spans:
+            return "、".join(spans)
+
+    return None
 
 
 def parse_and_filter_places(
@@ -115,6 +166,7 @@ def parse_and_filter_places(
                 price_level=price_level,
                 phone_number=phone_number,
                 photo_name=photo_name,
+                today_hours=extract_today_hours(opening_hours),
             )
         )
 

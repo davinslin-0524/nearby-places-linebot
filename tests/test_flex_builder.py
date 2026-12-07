@@ -23,6 +23,7 @@ def _sample_place(idx: int = 1) -> Place:
         price_level="$$",
         phone_number="02-2345-6789",
         photo_name=f"places/place_{idx}/photos/photo_1",
+        today_hours="09:00 至 18:00",
     )
 
 
@@ -37,6 +38,10 @@ def test_build_places_carousel_includes_hero_when_public_base_url_is_https() -> 
     first_bubble = carousel["contents"][0]
     assert "hero" in first_bubble
     assert first_bubble["hero"]["url"].startswith("https://bot.example.com/api/photo?name=")
+    body_texts = [
+        item.get("text", "") for item in first_bubble["body"]["contents"] if item.get("type") == "text"
+    ]
+    assert "🕒 營業時間：09:00 至 18:00" in body_texts
 
 
 def test_build_places_carousel_omits_hero_without_https_base_url() -> None:
