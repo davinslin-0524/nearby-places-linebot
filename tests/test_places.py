@@ -106,13 +106,14 @@ async def test_google_places_service_search_nearby_uses_new_api() -> None:
 
 
 def test_match_category_restaurant_and_snack() -> None:
-    restaurant = match_category_from_text("餐廳")
+    assert match_category_from_text("餐廳") is None
+    assert match_category_from_text("咖啡廳") is None
+    assert match_category_from_text("甜點麵包") is None
+
     snack = match_category_from_text("小吃店")
     family_park = match_category_from_text("親子公園")
     attraction = match_category_from_text("旅遊景點")
 
-    assert restaurant is not None and restaurant.key == "restaurant"
-    assert restaurant.label == "餐廳"
     assert snack is not None and snack.key == "snack"
     assert snack.label == "小吃"
     assert "fast_food_restaurant" in snack.included_types

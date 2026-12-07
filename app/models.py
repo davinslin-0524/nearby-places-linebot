@@ -17,14 +17,6 @@ class PlaceCategory:
 
 
 CATEGORIES: dict[str, PlaceCategory] = {
-    "restaurant": PlaceCategory(
-        key="restaurant",
-        label="餐廳",
-        emoji="🍽️",
-        included_types=("restaurant",),
-        keywords=("餐廳", "吃飯", "晚餐", "午餐", "聚餐", "restaurant", "food"),
-        search_query="餐廳 美食",
-    ),
     "snack": PlaceCategory(
         key="snack",
         label="小吃",
@@ -47,7 +39,6 @@ CATEGORIES: dict[str, PlaceCategory] = {
             "台灣菜",
             "熟食店",
             "麵店",
-            "麵",
             "拉麵",
             "滷肉飯",
             "早餐",
@@ -94,22 +85,6 @@ CATEGORIES: dict[str, PlaceCategory] = {
         ),
         search_query="冰品飲料店 冰淇淋 甜品店 點心",
     ),
-    "cafe": PlaceCategory(
-        key="cafe",
-        label="咖啡廳",
-        emoji="☕",
-        included_types=("cafe", "coffee_shop"),
-        keywords=("咖啡", "咖啡廳", "下午茶", "cafe", "coffee"),
-        search_query="咖啡廳 咖啡店",
-    ),
-    "bakery": PlaceCategory(
-        key="bakery",
-        label="甜點麵包",
-        emoji="🥐",
-        included_types=("bakery", "dessert_shop"),
-        keywords=("甜點", "麵包", "蛋糕", "bakery", "dessert"),
-        search_query="甜點 麵包店 蛋糕",
-    ),
     "souvenir": PlaceCategory(
         key="souvenir",
         label="伴手禮",
@@ -136,7 +111,7 @@ CATEGORIES: dict[str, PlaceCategory] = {
     ),
 }
 
-DEFAULT_CATEGORY_KEY = "restaurant"
+DEFAULT_CATEGORY_KEY = "snack"
 
 MORE_RECOMMENDATIONS_KEYWORDS: tuple[str, ...] = (
     "我要更多推薦",

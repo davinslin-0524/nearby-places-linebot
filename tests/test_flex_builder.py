@@ -52,7 +52,7 @@ def test_build_places_carousel_omits_hero_without_https_base_url() -> None:
 def test_build_places_flex_message_validates_with_line_sdk() -> None:
     flex_msg = build_places_flex_message(
         places=[_sample_place(1)],
-        category=CATEGORIES["restaurant"],
+        category=CATEGORIES["snack"],
         public_base_url="https://bot.example.com",
     )
     assert "1 間" in flex_msg.alt_text
