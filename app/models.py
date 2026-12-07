@@ -64,10 +64,10 @@ CATEGORIES: dict[str, PlaceCategory] = {
     ),
     "attraction": PlaceCategory(
         key="attraction",
-        label="觀光景點",
+        label="旅遊景點",
         emoji="🧭",
-        included_types=("tourist_attraction", "museum", "art_gallery"),
-        keywords=("觀光景點", "熱門景點", "景點", "博物館", "美術館", "逛逛", "觀光", "打卡", "attraction", "museum"),
+        included_types=("tourist_attraction", "historical_landmark", "museum"),
+        keywords=("旅遊景點", "歷史建築", "博物館"),
     ),
     "drinks_ice": PlaceCategory(
         key="drinks_ice",

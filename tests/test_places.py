@@ -96,7 +96,7 @@ def test_match_category_restaurant_and_snack() -> None:
     restaurant = match_category_from_text("餐廳")
     snack = match_category_from_text("小吃店")
     family_park = match_category_from_text("親子公園")
-    attraction = match_category_from_text("觀光景點")
+    attraction = match_category_from_text("旅遊景點")
 
     assert restaurant is not None and restaurant.key == "restaurant"
     assert restaurant.label == "餐廳"
@@ -106,8 +106,12 @@ def test_match_category_restaurant_and_snack() -> None:
     assert family_park is not None and family_park.key == "family_park"
     assert "park" in family_park.included_types
     assert attraction is not None and attraction.key == "attraction"
-    assert attraction.label == "觀光景點"
+    assert attraction.label == "旅遊景點"
     assert "tourist_attraction" in attraction.included_types
+    for kw in ("旅遊景點", "歷史建築", "博物館"):
+        matched = match_category_from_text(kw)
+        assert matched is not None and matched.key == "attraction"
+    assert match_category_from_text("打卡") is None
 
     for kw in ("小食/零食吧", "台灣菜", "熟食店", "小吃攤", "麵店"):
         matched = match_category_from_text(kw)
