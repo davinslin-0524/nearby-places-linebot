@@ -118,4 +118,20 @@ def test_match_category_restaurant_and_snack() -> None:
         assert matched is not None and matched.key == "drinks_ice"
         assert matched.label == "冰品飲料"
 
+    for kw in (
+        "伴手禮",
+        "餅店",
+        "餅乾",
+        "西點",
+        "食品製造供應",
+        "中式糕餅店",
+        "食品生產商",
+        "日式糖果店",
+        "糖果店",
+    ):
+        matched = match_category_from_text(kw)
+        assert matched is not None and matched.key == "souvenir"
+        assert matched.label == "伴手禮"
+
+
 
