@@ -1,6 +1,7 @@
 """Google Places API (New) client with filtering and Haversine distance sorting."""
 
 from datetime import datetime, timedelta, timezone
+import math
 import re
 from typing import Any, Optional
 from urllib.parse import quote_plus
@@ -13,7 +14,7 @@ from app.utils.geo import haversine_distance_meters
 
 TAIPEI_TZ = timezone(timedelta(hours=8))
 
-PLACES_NEARBY_URL = "https://places.googleapis.com/v1/places:searchNearby"
+PLACES_TEXT_SEARCH_URL = "https://places.googleapis.com/v1/places:searchText"
 PLACES_PHOTO_BASE_URL = "https://places.googleapis.com/v1"
 
 FIELD_MASK = ",".join(
@@ -101,6 +102,7 @@ def parse_and_filter_places(
     min_rating: float = 4.0,
     min_review_count: int = 30,
     only_open_now: bool = True,
+    max_distance_meters: Optional[float] = None,
     max_results: int = 10,
 ) -> list[Place]:
     """Filter raw Google Places API (New) items, compute Haversine distance, and sort.
@@ -109,6 +111,7 @@ def parse_and_filter_places(
     - rating >= min_rating (default 4.0)
     - userRatingCount >= min_review_count (default 30)
     - currentOpeningHours.openNow is True (when only_open_now is True)
+    - Haversine distance <= max_distance_meters (when specified)
 
     Sorting:
     - Closest first (Haversine distance ascending), then rating descending,
@@ -138,6 +141,9 @@ def parse_and_filter_places(
         display_name = (item.get("displayName") or {}).get("text") or "未命名地點"
         address = item.get("formattedAddress") or "未提供地址"
         distance = haversine_distance_meters(origin_lat, origin_lng, float(lat), float(lng))
+
+        if max_distance_meters is not None and distance > max_distance_meters:
+            continue
 
         maps_uri = item.get("googleMapsUri") or (
             f"https://www.google.com/maps/search/?api=1&query={quote_plus(display_name)}&query_place_id={item.get('id', '')}"
@@ -181,7 +187,7 @@ def parse_and_filter_places(
 
 
 class GooglePlacesService:
-    """Async client for Google Places API (New) searchNearby and photo media."""
+    """Async client for Google Places API (New) Text Search and photo media."""
 
     def __init__(
         self,
@@ -198,12 +204,15 @@ class GooglePlacesService:
         category_key: str = DEFAULT_CATEGORY_KEY,
         radius_meters: Optional[float] = None,
     ) -> list[Place]:
-        """Query Google Places API (New) Nearby Search and return filtered places."""
+        """Query Google Places API (New) Text Search with openNow, minRating, and DISTANCE ranking."""
         if not self.settings.google_places_api_key:
             raise GooglePlacesError("GOOGLE_PLACES_API_KEY is not configured.")
 
         category = CATEGORIES.get(category_key, CATEGORIES[DEFAULT_CATEGORY_KEY])
         radius = radius_meters if radius_meters is not None else self.settings.search_radius_meters
+        text_query = category.search_query or category.label
+        # Places API (New) Text Search minRating accepts 0.5 increments (0.0 to 5.0)
+        api_min_rating = max(0.0, min(5.0, math.floor(self.settings.min_rating * 2) / 2))
 
         headers = {
             "Content-Type": "application/json",
@@ -211,11 +220,13 @@ class GooglePlacesService:
             "X-Goog-FieldMask": FIELD_MASK,
         }
         payload = {
-            "includedTypes": list(category.included_types),
-            "maxResultCount": 20,
+            "textQuery": text_query,
             "languageCode": self.settings.language_code,
-            "rankPreference": "POPULARITY",
-            "locationRestriction": {
+            "openNow": True,
+            "minRating": api_min_rating,
+            "pageSize": 20,
+            "rankPreference": "DISTANCE",
+            "locationBias": {
                 "circle": {
                     "center": {
                         "latitude": latitude,
@@ -228,12 +239,12 @@ class GooglePlacesService:
 
         if self._external_client is not None:
             response = await self._external_client.post(
-                PLACES_NEARBY_URL, headers=headers, json=payload
+                PLACES_TEXT_SEARCH_URL, headers=headers, json=payload
             )
         else:
             async with httpx.AsyncClient(timeout=10.0) as client:
                 response = await client.post(
-                    PLACES_NEARBY_URL, headers=headers, json=payload
+                    PLACES_TEXT_SEARCH_URL, headers=headers, json=payload
                 )
 
         if response.status_code >= 400:
@@ -251,6 +262,7 @@ class GooglePlacesService:
             min_rating=self.settings.min_rating,
             min_review_count=self.settings.min_review_count,
             only_open_now=True,
+            max_distance_meters=radius,
             max_results=self.settings.max_results,
         )
 

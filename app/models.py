@@ -6,13 +6,14 @@ from typing import Optional
 
 @dataclass(frozen=True)
 class PlaceCategory:
-    """Category definition mapping user-friendly labels to Google Places API (New) types."""
+    """Category definition mapping user-friendly labels to Google Places API (New) queries."""
 
     key: str
     label: str
     emoji: str
     included_types: tuple[str, ...]
     keywords: tuple[str, ...]
+    search_query: str = ""
 
 
 CATEGORIES: dict[str, PlaceCategory] = {
@@ -22,6 +23,7 @@ CATEGORIES: dict[str, PlaceCategory] = {
         emoji="🍽️",
         included_types=("restaurant",),
         keywords=("餐廳", "吃飯", "晚餐", "午餐", "聚餐", "restaurant", "food"),
+        search_query="餐廳 美食",
     ),
     "snack": PlaceCategory(
         key="snack",
@@ -54,6 +56,7 @@ CATEGORIES: dict[str, PlaceCategory] = {
             "外帶",
             "snack",
         ),
+        search_query="小吃 小吃店 小吃攤 台灣菜 麵店",
     ),
     "family_park": PlaceCategory(
         key="family_park",
@@ -61,6 +64,7 @@ CATEGORIES: dict[str, PlaceCategory] = {
         emoji="🏞️",
         included_types=("park", "playground", "zoo", "aquarium", "amusement_park"),
         keywords=("親子公園", "親子", "公園", "溜滑梯", "放電", "動物園", "水族館", "park", "playground"),
+        search_query="親子公園 公園 遊戲場",
     ),
     "attraction": PlaceCategory(
         key="attraction",
@@ -68,6 +72,7 @@ CATEGORIES: dict[str, PlaceCategory] = {
         emoji="🧭",
         included_types=("tourist_attraction", "historical_landmark", "museum"),
         keywords=("旅遊景點", "歷史建築", "博物館"),
+        search_query="旅遊景點 歷史建築 博物館",
     ),
     "drinks_ice": PlaceCategory(
         key="drinks_ice",
@@ -87,6 +92,7 @@ CATEGORIES: dict[str, PlaceCategory] = {
             "ice cream",
             "drink",
         ),
+        search_query="冰品飲料店 冰淇淋 甜品店 點心",
     ),
     "cafe": PlaceCategory(
         key="cafe",
@@ -94,6 +100,7 @@ CATEGORIES: dict[str, PlaceCategory] = {
         emoji="☕",
         included_types=("cafe", "coffee_shop"),
         keywords=("咖啡", "咖啡廳", "下午茶", "cafe", "coffee"),
+        search_query="咖啡廳 咖啡店",
     ),
     "bakery": PlaceCategory(
         key="bakery",
@@ -101,6 +108,7 @@ CATEGORIES: dict[str, PlaceCategory] = {
         emoji="🥐",
         included_types=("bakery", "dessert_shop"),
         keywords=("甜點", "麵包", "蛋糕", "bakery", "dessert"),
+        search_query="甜點 麵包店 蛋糕",
     ),
     "souvenir": PlaceCategory(
         key="souvenir",
@@ -124,6 +132,7 @@ CATEGORIES: dict[str, PlaceCategory] = {
             "souvenir",
             "gift",
         ),
+        search_query="伴手禮 餅店 中式糕餅店 糖果店",
     ),
 }
 

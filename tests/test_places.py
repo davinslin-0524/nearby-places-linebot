@@ -67,17 +67,22 @@ def test_parse_and_filter_places_enforces_criteria_and_sorts_by_distance() -> No
 
 @pytest.mark.asyncio
 async def test_google_places_service_search_nearby_uses_new_api() -> None:
+    import json
+
     captured = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
         captured["url"] = str(request.url)
         captured["api_key"] = request.headers.get("x-goog-api-key")
         captured["field_mask"] = request.headers.get("x-goog-fieldmask")
+        captured["body"] = json.loads(request.content.decode("utf-8"))
         return httpx.Response(
             200,
             json={
                 "places": [
-                    _make_raw_place("p1", "信義咖啡", 25.0345, 121.5645, 4.5, 88, True)
+                    _make_raw_place("p1", "樂華三鮮羹", 25.0345, 121.5645, 4.5, 88, True),
+                    # Farther than 1500m radius -> should be filtered out
+                    _make_raw_place("too_far", "太遠的小吃", 25.0600, 121.5645, 4.9, 500, True),
                 ]
             },
         )
@@ -87,13 +92,17 @@ async def test_google_places_service_search_nearby_uses_new_api() -> None:
 
     async with httpx.AsyncClient(transport=transport) as client:
         service = GooglePlacesService(settings, client=client)
-        places = await service.search_nearby(ORIGIN_LAT, ORIGIN_LNG, category_key="cafe")
+        places = await service.search_nearby(ORIGIN_LAT, ORIGIN_LNG, category_key="snack")
 
-    assert captured["url"] == "https://places.googleapis.com/v1/places:searchNearby"
+    assert captured["url"] == "https://places.googleapis.com/v1/places:searchText"
     assert captured["api_key"] == "test-key"
     assert "places.currentOpeningHours" in captured["field_mask"]
+    assert captured["body"]["openNow"] is True
+    assert captured["body"]["minRating"] == 4.0
+    assert captured["body"]["rankPreference"] == "DISTANCE"
+    assert "小吃" in captured["body"]["textQuery"]
     assert len(places) == 1
-    assert places[0].name == "信義咖啡"
+    assert places[0].name == "樂華三鮮羹"
 
 
 def test_match_category_restaurant_and_snack() -> None:
