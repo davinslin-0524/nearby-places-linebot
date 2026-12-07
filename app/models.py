@@ -91,7 +91,7 @@ CATEGORIES: dict[str, PlaceCategory] = {
             "souvenir",
             "gift",
         ),
-        search_query="伴手禮 餅店 中式糕餅店 糖果店",
+        search_query="食品製造供應 餅店 中式糕餅店 糖果店",
     ),
     "family_park": PlaceCategory(
         key="family_park",
