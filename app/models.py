@@ -56,7 +56,7 @@ CATEGORIES: dict[str, PlaceCategory] = {
             "外帶",
             "snack",
         ),
-        search_query="小吃 小吃店 小吃攤 台灣菜 麵店",
+        search_query="小吃店 小吃攤 小食/零食吧 台灣菜 熟食店 麵店",
     ),
     "family_park": PlaceCategory(
         key="family_park",
