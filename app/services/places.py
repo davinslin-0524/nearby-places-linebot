@@ -95,6 +95,25 @@ def extract_today_hours(
     return None
 
 
+def compute_place_score(place: Place) -> float:
+    """Compute a composite recommendation score in [0, 1] balancing distance, rating, and reviews.
+
+    Weights:
+    - Distance proximity (40%): smooth inverse decay 1 / (1 + distance_m / 500)
+    - Rating quality (35%): normalized across [4.0, 5.0]
+    - Review popularity (25%): log10-scaled across [30, 5000]
+    """
+    distance_score = 1.0 / (1.0 + max(place.distance_meters, 0.0) / 500.0)
+    rating_score = min(1.0, max(0.0, place.rating - 4.0))
+
+    min_log = math.log10(30.0)
+    max_log = math.log10(5000.0)
+    review_log = math.log10(max(place.user_rating_count, 1))
+    review_score = min(1.0, max(0.0, (review_log - min_log) / (max_log - min_log)))
+
+    return 0.40 * distance_score + 0.35 * rating_score + 0.25 * review_score
+
+
 def parse_and_filter_places(
     raw_places: list[dict[str, Any]],
     origin_lat: float,
@@ -115,8 +134,8 @@ def parse_and_filter_places(
     - Haversine distance <= max_distance_meters (when specified)
 
     Sorting:
-    - Closest first (Haversine distance ascending), then rating descending,
-      then review count descending.
+    - Composite score descending (distance proximity + rating + review count),
+      breaking ties by distance ascending.
     """
     filtered: list[Place] = []
 
@@ -179,9 +198,8 @@ def parse_and_filter_places(
 
     filtered.sort(
         key=lambda p: (
+            -compute_place_score(p),
             round(p.distance_meters, 1),
-            -p.rating,
-            -p.user_rating_count,
         )
     )
     return filtered[:max_results]

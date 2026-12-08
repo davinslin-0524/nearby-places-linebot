@@ -43,9 +43,9 @@ def _make_raw_place(
 
 def test_parse_and_filter_places_enforces_criteria_and_sorts_by_distance() -> None:
     raw = [
-        # Valid & farther (~400m)
-        _make_raw_place("far", "遠一點的好店", 25.0375, 121.564468, 4.8, 500, True),
-        # Valid & closer (~115m)
+        # High rating + many reviews at ~400m -> top composite score
+        _make_raw_place("far_top", "高分名店", 25.0375, 121.564468, 4.8, 500, True),
+        # Closer (~115m) with good rating & reviews -> 2nd
         _make_raw_place("near", "最近的好店", 25.0350, 121.564468, 4.3, 120, True),
         # Excluded: rating < 4.0
         _make_raw_place("low_rating", "低分店", 25.0341, 121.564468, 3.9, 200, True),
@@ -53,14 +53,13 @@ def test_parse_and_filter_places_enforces_criteria_and_sorts_by_distance() -> No
         _make_raw_place("few_reviews", "少評論店", 25.0341, 121.564468, 4.9, 29, True),
         # Excluded: not open now
         _make_raw_place("closed", "已打烊店", 25.0341, 121.564468, 4.7, 300, False),
-        # Boundary: exact 4.0 rating and 30 reviews, open -> included
+        # Boundary: exact 4.0 rating and 30 reviews, open at ~225m -> 3rd
         _make_raw_place("boundary", "剛好達標店", 25.0360, 121.564468, 4.0, 30, True),
     ]
 
     result = parse_and_filter_places(raw, ORIGIN_LAT, ORIGIN_LNG)
 
-    assert [p.place_id for p in result] == ["near", "boundary", "far"]
-    assert result[0].distance_meters < result[1].distance_meters < result[2].distance_meters
+    assert [p.place_id for p in result] == ["far_top", "near", "boundary"]
     assert result[0].price_level == "$$"
     assert result[0].open_now is True
 
