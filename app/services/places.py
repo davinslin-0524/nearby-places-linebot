@@ -1,5 +1,6 @@
 """Google Places API (New) client with filtering and Haversine distance sorting."""
 
+import asyncio
 from datetime import datetime, timedelta, timezone
 import math
 import re
@@ -197,28 +198,17 @@ class GooglePlacesService:
         self.settings = settings
         self._external_client = client
 
-    async def search_nearby(
+    async def _fetch_text_search(
         self,
+        client: httpx.AsyncClient,
+        headers: dict[str, str],
+        text_query: str,
         latitude: float,
         longitude: float,
-        category_key: str = DEFAULT_CATEGORY_KEY,
-        radius_meters: Optional[float] = None,
-    ) -> list[Place]:
-        """Query Google Places API (New) Text Search with openNow, minRating, and DISTANCE ranking."""
-        if not self.settings.google_places_api_key:
-            raise GooglePlacesError("GOOGLE_PLACES_API_KEY is not configured.")
-
-        category = CATEGORIES.get(category_key, CATEGORIES[DEFAULT_CATEGORY_KEY])
-        radius = radius_meters if radius_meters is not None else self.settings.search_radius_meters
-        text_query = category.search_query or category.label
-        # Places API (New) Text Search minRating accepts 0.5 increments (0.0 to 5.0)
-        api_min_rating = max(0.0, min(5.0, math.floor(self.settings.min_rating * 2) / 2))
-
-        headers = {
-            "Content-Type": "application/json",
-            "X-Goog-Api-Key": self.settings.google_places_api_key,
-            "X-Goog-FieldMask": FIELD_MASK,
-        }
+        radius: float,
+        api_min_rating: float,
+    ) -> list[dict[str, Any]]:
+        """Execute a single Places API (New) Text Search query."""
         payload = {
             "textQuery": text_query,
             "languageCode": self.settings.language_code,
@@ -236,27 +226,82 @@ class GooglePlacesService:
                 }
             },
         }
-
-        if self._external_client is not None:
-            response = await self._external_client.post(
-                PLACES_TEXT_SEARCH_URL, headers=headers, json=payload
-            )
-        else:
-            async with httpx.AsyncClient(timeout=10.0) as client:
-                response = await client.post(
-                    PLACES_TEXT_SEARCH_URL, headers=headers, json=payload
-                )
-
+        response = await client.post(
+            PLACES_TEXT_SEARCH_URL, headers=headers, json=payload
+        )
         if response.status_code >= 400:
             raise GooglePlacesError(
                 f"Google Places API error ({response.status_code}): {response.text[:300]}"
             )
-
         data = response.json()
-        raw_places = data.get("places") or []
+        return data.get("places") or []
+
+    async def search_nearby(
+        self,
+        latitude: float,
+        longitude: float,
+        category_key: str = DEFAULT_CATEGORY_KEY,
+        radius_meters: Optional[float] = None,
+    ) -> list[Place]:
+        """Run all category search_queries concurrently (OR union), deduplicate, filter, and sort."""
+        if not self.settings.google_places_api_key:
+            raise GooglePlacesError("GOOGLE_PLACES_API_KEY is not configured.")
+
+        category = CATEGORIES.get(category_key, CATEGORIES[DEFAULT_CATEGORY_KEY])
+        radius = radius_meters if radius_meters is not None else self.settings.search_radius_meters
+        queries = category.search_queries or (category.label,)
+        # Places API (New) Text Search minRating accepts 0.5 increments (0.0 to 5.0)
+        api_min_rating = max(0.0, min(5.0, math.floor(self.settings.min_rating * 2) / 2))
+
+        headers = {
+            "Content-Type": "application/json",
+            "X-Goog-Api-Key": self.settings.google_places_api_key,
+            "X-Goog-FieldMask": FIELD_MASK,
+        }
+
+        async def _run_all(client: httpx.AsyncClient) -> list[Any]:
+            tasks = [
+                self._fetch_text_search(
+                    client=client,
+                    headers=headers,
+                    text_query=q,
+                    latitude=latitude,
+                    longitude=longitude,
+                    radius=radius,
+                    api_min_rating=api_min_rating,
+                )
+                for q in queries
+            ]
+            return await asyncio.gather(*tasks, return_exceptions=True)
+
+        if self._external_client is not None:
+            results = await _run_all(self._external_client)
+        else:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                results = await _run_all(client)
+
+        merged_by_id: dict[str, dict[str, Any]] = {}
+        first_error: Optional[Exception] = None
+        any_succeeded = False
+
+        for res in results:
+            if isinstance(res, Exception):
+                if first_error is None:
+                    first_error = res
+                continue
+            any_succeeded = True
+            for item in res:
+                place_id = item.get("id")
+                if place_id and place_id not in merged_by_id:
+                    merged_by_id[place_id] = item
+
+        if not any_succeeded and first_error is not None:
+            if isinstance(first_error, GooglePlacesError):
+                raise first_error
+            raise GooglePlacesError(str(first_error)) from first_error
 
         return parse_and_filter_places(
-            raw_places,
+            list(merged_by_id.values()),
             origin_lat=latitude,
             origin_lng=longitude,
             min_rating=self.settings.min_rating,

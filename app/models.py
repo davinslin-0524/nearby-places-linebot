@@ -13,7 +13,7 @@ class PlaceCategory:
     emoji: str
     included_types: tuple[str, ...]
     keywords: tuple[str, ...]
-    search_query: str = ""
+    search_queries: tuple[str, ...] = ()
 
 
 CATEGORIES: dict[str, PlaceCategory] = {
@@ -47,7 +47,7 @@ CATEGORIES: dict[str, PlaceCategory] = {
             "外帶",
             "snack",
         ),
-        search_query="小吃店 小吃攤 小食/零食吧 台灣菜 熟食店 麵店",
+        search_queries=("小吃", "小吃攤", "台灣菜", "麵店", "熟食店"),
     ),
     "drinks_ice": PlaceCategory(
         key="drinks_ice",
@@ -67,7 +67,7 @@ CATEGORIES: dict[str, PlaceCategory] = {
             "ice cream",
             "drink",
         ),
-        search_query="冰品飲料店 冰淇淋 甜品店 點心",
+        search_queries=("冰品飲料", "冰淇淋", "甜品店"),
     ),
     "souvenir": PlaceCategory(
         key="souvenir",
@@ -91,7 +91,7 @@ CATEGORIES: dict[str, PlaceCategory] = {
             "souvenir",
             "gift",
         ),
-        search_query="食品製造供應 餅店 中式糕餅店 糖果店",
+        search_queries=("伴手禮", "餅店", "中式糕餅店", "糖果店", "食品製造供應"),
     ),
     "family_park": PlaceCategory(
         key="family_park",
@@ -112,7 +112,7 @@ CATEGORIES: dict[str, PlaceCategory] = {
             "park",
             "playground",
         ),
-        search_query="親子公園 城市公園 遊樂場 公園 紀念公園",
+        search_queries=("親子公園", "城市公園", "遊樂場", "公園", "紀念公園"),
     ),
     "attraction": PlaceCategory(
         key="attraction",
@@ -120,7 +120,7 @@ CATEGORIES: dict[str, PlaceCategory] = {
         emoji="🧭",
         included_types=("tourist_attraction", "historical_landmark", "museum"),
         keywords=("旅遊景點", "歷史建築", "博物館"),
-        search_query="旅遊景點 歷史建築 博物館",
+        search_queries=("旅遊景點", "歷史建築", "博物館"),
     ),
 }
 

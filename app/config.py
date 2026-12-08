@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     max_search_radius_meters: float = 5000.0
     min_rating: float = 4.0
     min_review_count: int = 30
-    max_results: int = 20
+    max_results: int = 30
     page_size: int = 5
     language_code: str = "zh-TW"
 
