@@ -18,13 +18,13 @@ LINE_DATA_API_BASE = "https://api-data.line.me/v2/bot"
 RICH_MENU_NAME = "Nearby Places Menu"
 
 RICH_MENU_PAYLOAD = {
-    "size": {"width": 2500, "height": 1686},
+    "size": {"width": 2500, "height": 843},
     "selected": True,
     "name": RICH_MENU_NAME,
     "chatBarText": "📍 附近高評價選單",
     "areas": [
         {
-            "bounds": {"x": 0, "y": 0, "width": 833, "height": 843},
+            "bounds": {"x": 0, "y": 0, "width": 833, "height": 421},
             "action": {
                 "type": "uri",
                 "label": "分享目前位置",
@@ -32,31 +32,31 @@ RICH_MENU_PAYLOAD = {
             },
         },
         {
-            "bounds": {"x": 833, "y": 0, "width": 834, "height": 843},
+            "bounds": {"x": 833, "y": 0, "width": 834, "height": 421},
             "action": {"type": "message", "label": "幫我決定", "text": "幫我決定"},
         },
         {
-            "bounds": {"x": 1667, "y": 0, "width": 833, "height": 843},
+            "bounds": {"x": 1667, "y": 0, "width": 833, "height": 421},
             "action": {"type": "message", "label": "更多推薦", "text": "我要更多推薦"},
         },
         {
-            "bounds": {"x": 0, "y": 843, "width": 500, "height": 843},
+            "bounds": {"x": 0, "y": 421, "width": 500, "height": 422},
             "action": {"type": "message", "label": "小吃", "text": "小吃"},
         },
         {
-            "bounds": {"x": 500, "y": 843, "width": 500, "height": 843},
+            "bounds": {"x": 500, "y": 421, "width": 500, "height": 422},
             "action": {"type": "message", "label": "冰品飲料", "text": "冰品飲料"},
         },
         {
-            "bounds": {"x": 1000, "y": 843, "width": 500, "height": 843},
+            "bounds": {"x": 1000, "y": 421, "width": 500, "height": 422},
             "action": {"type": "message", "label": "伴手禮", "text": "伴手禮"},
         },
         {
-            "bounds": {"x": 1500, "y": 843, "width": 500, "height": 843},
+            "bounds": {"x": 1500, "y": 421, "width": 500, "height": 422},
             "action": {"type": "message", "label": "親子公園", "text": "親子公園"},
         },
         {
-            "bounds": {"x": 2000, "y": 843, "width": 500, "height": 843},
+            "bounds": {"x": 2000, "y": 421, "width": 500, "height": 422},
             "action": {"type": "message", "label": "旅遊景點", "text": "旅遊景點"},
         },
     ],
