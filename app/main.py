@@ -1,8 +1,6 @@
 """FastAPI entrypoint for Nearby Places LINE Bot."""
 
-from dataclasses import dataclass, field
 import logging
-import time
 from typing import Optional
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request, Response
@@ -43,78 +41,12 @@ from app.services.flex_builder import (
     build_welcome_message,
 )
 from app.services.places import GooglePlacesError, GooglePlacesService, pick_lucky_place
+from app.services.session_store import UserSession, UserSessionStore
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
 
-SESSION_TTL_SECONDS = 1800  # 30 minutes
 RADIUS_EXPANSION_STEPS = (1500.0, 3000.0, 5000.0)
-
-
-@dataclass
-class UserSession:
-    """Per-user session storing last shared location, category/custom query, and pagination state."""
-
-    category_key: str = DEFAULT_CATEGORY_KEY
-    custom_query: Optional[str] = None
-    latitude: Optional[float] = None
-    longitude: Optional[float] = None
-    current_radius: float = 1500.0
-    cached_places: list[Place] = field(default_factory=list)
-    all_fetched_places: list[Place] = field(default_factory=list)
-    shown_place_ids: set[str] = field(default_factory=set)
-    last_lucky_place_id: Optional[str] = None
-    expires_at: float = 0.0
-
-    @property
-    def has_location(self) -> bool:
-        return self.latitude is not None and self.longitude is not None
-
-    @property
-    def search_label(self) -> str:
-        if self.custom_query:
-            return f"🔍 {self.custom_query}"
-        category = CATEGORIES.get(self.category_key, CATEGORIES[DEFAULT_CATEGORY_KEY])
-        return f"{category.emoji} {category.label}"
-
-    def reset_search_state(self, initial_radius: float) -> None:
-        self.current_radius = initial_radius
-        self.cached_places = []
-        self.all_fetched_places = []
-        self.shown_place_ids = set()
-        self.last_lucky_place_id = None
-
-
-class UserSessionStore:
-    """In-memory per-user session store with TTL."""
-
-    def __init__(self, ttl_seconds: int = SESSION_TTL_SECONDS) -> None:
-        self._ttl_seconds = ttl_seconds
-        self._store: dict[str, UserSession] = {}
-
-    def get(self, user_id: Optional[str]) -> Optional[UserSession]:
-        if not user_id:
-            return None
-        session = self._store.get(user_id)
-        if not session:
-            return None
-        if time.monotonic() > session.expires_at:
-            self._store.pop(user_id, None)
-            return None
-        return session
-
-    def get_or_create(self, user_id: Optional[str], default_radius: float = 1500.0) -> UserSession:
-        existing = self.get(user_id)
-        if existing is not None:
-            existing.expires_at = time.monotonic() + self._ttl_seconds
-            return existing
-        session = UserSession(
-            current_radius=default_radius,
-            expires_at=time.monotonic() + self._ttl_seconds,
-        )
-        if user_id:
-            self._store[user_id] = session
-        return session
 
 
 def _next_radius(current_radius: float, max_radius: float) -> Optional[float]:
@@ -151,13 +83,16 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         description=(
             "FastAPI LINE Bot powered by Google Places API (New): "
             "4+ stars, >= 30 reviews, currently open, Haversine distance, "
-            "free-text keyword search, lucky pick, and Flex Carousel."
+            "free-text search, lucky pick, Firestore sessions, and Flex Carousel."
         ),
-        version="1.2.0",
+        version="1.3.0",
     )
 
     places_service = GooglePlacesService(cfg)
-    session_store = UserSessionStore()
+    session_store = UserSessionStore(
+        use_firestore=cfg.use_firestore,
+        firestore_collection=cfg.firestore_collection,
+    )
 
     app.state.settings = cfg
     app.state.places_service = places_service
@@ -346,6 +281,7 @@ async def _handle_message_event(
         session = session_store.get_or_create(user_id, default_radius=cfg.search_radius_meters)
         session.latitude = message.latitude
         session.longitude = message.longitude
+        session_store.save(user_id, session)
         try:
             reply = await _search_and_build_reply(
                 session=session,
@@ -370,7 +306,7 @@ async def _handle_message_event(
 
         # 1. Lucky pick ("🎲 幫我決定")
         if is_lucky_pick_text(text):
-            session = session_store.get(user_id)
+            session = session_store.get(user_id, default_radius=cfg.search_radius_meters)
             if session is None or not session.has_location:
                 reply = build_need_location_for_more_message()
             else:
@@ -393,7 +329,7 @@ async def _handle_message_event(
 
         # 2. More recommendations ("➕ 我要更多推薦")
         if is_more_recommendations_text(text):
-            session = session_store.get(user_id)
+            session = session_store.get(user_id, default_radius=cfg.search_radius_meters)
             if session is None or not session.has_location:
                 reply = build_need_location_for_more_message()
             else:
@@ -417,7 +353,7 @@ async def _handle_message_event(
 
         # 3. Greeting / help prompt
         if is_greeting_or_help_text(text):
-            session = session_store.get(user_id)
+            session = session_store.get(user_id, default_radius=cfg.search_radius_meters)
             current_key = session.category_key if session else DEFAULT_CATEGORY_KEY
             reply = build_welcome_message(CATEGORIES[current_key])
             await line_bot_api.reply_message(
@@ -431,6 +367,7 @@ async def _handle_message_event(
             session = session_store.get_or_create(user_id, default_radius=cfg.search_radius_meters)
             session.category_key = matched_category.key
             session.custom_query = None
+            session_store.save(user_id, session)
             if session.has_location:
                 try:
                     reply = await _search_and_build_reply(
@@ -456,6 +393,7 @@ async def _handle_message_event(
         # 5. Free-text keyword search (e.g. "牛肉麵", "臭豆腐", "室內停車場")
         session = session_store.get_or_create(user_id, default_radius=cfg.search_radius_meters)
         session.custom_query = text[:40]
+        session_store.save(user_id, session)
         if session.has_location:
             try:
                 reply = await _search_and_build_reply(

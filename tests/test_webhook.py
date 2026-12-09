@@ -291,3 +291,51 @@ def test_webhook_free_text_search_and_lucky_pick() -> None:
     assert lucky1.alt_text != lucky2.alt_text
 
 
+def test_firestore_session_store_persists_and_reloads_location() -> None:
+    from app.services.session_store import UserSessionStore
+
+    stored_docs: dict[str, dict] = {}
+
+    class FakeDocSnap:
+        def __init__(self, data):
+            self._data = data
+            self.exists = data is not None
+
+        def to_dict(self):
+            return self._data
+
+    class FakeDocRef:
+        def __init__(self, doc_id: str):
+            self._id = doc_id
+
+        def set(self, data: dict) -> None:
+            stored_docs[self._id] = dict(data)
+
+        def get(self) -> FakeDocSnap:
+            return FakeDocSnap(stored_docs.get(self._id))
+
+    class FakeCollection:
+        def document(self, doc_id: str) -> FakeDocRef:
+            return FakeDocRef(doc_id)
+
+    class FakeFirestoreClient:
+        def collection(self, name: str) -> FakeCollection:
+            return FakeCollection()
+
+    fake_client = FakeFirestoreClient()
+    store1 = UserSessionStore(use_firestore=True, firestore_client=fake_client)
+    s1 = store1.get_or_create("U_PERSIST")
+    s1.latitude = 25.0086
+    s1.longitude = 121.5123
+    s1.custom_query = "臭豆腐"
+    store1.save("U_PERSIST", s1)
+
+    store2 = UserSessionStore(use_firestore=True, firestore_client=fake_client)
+    reloaded = store2.get("U_PERSIST")
+    assert reloaded is not None
+    assert reloaded.latitude == 25.0086
+    assert reloaded.longitude == 121.5123
+    assert reloaded.custom_query == "臭豆腐"
+
+
+
