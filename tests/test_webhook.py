@@ -158,12 +158,13 @@ def test_webhook_switch_category_and_more_recommendations_without_resharing_loca
         page_size=2,
         search_radius_meters=1500.0,
         max_search_radius_meters=3000.0,
+        use_firestore=False,
     )
     app = create_app(cfg)
 
     search_mock = AsyncMock(
         side_effect=[
-            # 1) Initial location share (default restaurant)
+            # 1) Initial location share (default snack)
             [_make_place(1)],
             # 2) User switches to 小吃 at remembered location -> 3 results (page 1 shows 2, cache keeps 1)
             [_make_place(10), _make_place(11), _make_place(12)],
@@ -226,4 +227,117 @@ def test_webhook_switch_category_and_more_recommendations_without_resharing_loca
     assert "1 間" in step4_msg.alt_text
     assert search_mock.await_args_list[1].kwargs["category_key"] == "snack"
     assert search_mock.await_args_list[2].kwargs["radius_meters"] == 3000.0
+
+
+def test_webhook_free_text_search_and_lucky_pick() -> None:
+    secret = "test_secret"
+    cfg = Settings(
+        line_channel_secret=secret,
+        line_channel_access_token="test_token",
+        google_places_api_key="test_places_key",
+        use_firestore=False,
+    )
+    app = create_app(cfg)
+
+    search_mock = AsyncMock(
+        side_effect=[
+            [_make_place(1)],
+            [_make_place(20), _make_place(21)],
+        ]
+    )
+    app.state.places_service.search_nearby = search_mock
+    client = TestClient(app)
+
+    with patch("app.main.AsyncMessagingApi.reply_message", new_callable=AsyncMock) as mock_reply:
+        _post_event(
+            client,
+            secret,
+            {
+                "id": "m10",
+                "type": "location",
+                "title": "樂華夜市",
+                "address": "新北市永和區",
+                "latitude": 25.0086,
+                "longitude": 121.5123,
+            },
+            "rt-10",
+        )
+        # Free-text keyword search
+        _post_event(
+            client,
+            secret,
+            {"id": "m11", "type": "text", "text": "牛肉麵", "quoteToken": "q11"},
+            "rt-11",
+        )
+        # Lucky pick #1 & #2 (must avoid repeating the same place back-to-back)
+        _post_event(
+            client,
+            secret,
+            {"id": "m12", "type": "text", "text": "幫我決定", "quoteToken": "q12"},
+            "rt-12",
+        )
+        _post_event(
+            client,
+            secret,
+            {"id": "m13", "type": "text", "text": "再抽一間", "quoteToken": "q13"},
+            "rt-13",
+        )
+
+    assert mock_reply.await_count == 4
+    assert search_mock.await_args_list[1].kwargs["custom_query"] == "牛肉麵"
+
+    lucky1 = mock_reply.await_args_list[2].args[0].messages[0]
+    lucky2 = mock_reply.await_args_list[3].args[0].messages[0]
+    assert lucky1.type == "flex" and "幫你選好了" in lucky1.alt_text
+    assert lucky2.type == "flex" and "幫你選好了" in lucky2.alt_text
+    assert lucky1.alt_text != lucky2.alt_text
+
+
+def test_firestore_session_store_persists_and_reloads_location() -> None:
+    from app.services.session_store import UserSessionStore
+
+    stored_docs: dict[str, dict] = {}
+
+    class FakeDocSnap:
+        def __init__(self, data):
+            self._data = data
+            self.exists = data is not None
+
+        def to_dict(self):
+            return self._data
+
+    class FakeDocRef:
+        def __init__(self, doc_id: str):
+            self._id = doc_id
+
+        def set(self, data: dict) -> None:
+            stored_docs[self._id] = dict(data)
+
+        def get(self) -> FakeDocSnap:
+            return FakeDocSnap(stored_docs.get(self._id))
+
+    class FakeCollection:
+        def document(self, doc_id: str) -> FakeDocRef:
+            return FakeDocRef(doc_id)
+
+    class FakeFirestoreClient:
+        def collection(self, name: str) -> FakeCollection:
+            return FakeCollection()
+
+    fake_client = FakeFirestoreClient()
+    store1 = UserSessionStore(use_firestore=True, firestore_client=fake_client)
+    s1 = store1.get_or_create("U_PERSIST")
+    s1.latitude = 25.0086
+    s1.longitude = 121.5123
+    s1.custom_query = "臭豆腐"
+    store1.save("U_PERSIST", s1)
+
+    # Simulate Cloud Run cold start with a brand-new empty in-memory store
+    store2 = UserSessionStore(use_firestore=True, firestore_client=fake_client)
+    reloaded = store2.get("U_PERSIST")
+    assert reloaded is not None
+    assert reloaded.latitude == 25.0086
+    assert reloaded.longitude == 121.5123
+    assert reloaded.custom_query == "臭豆腐"
+
 
