@@ -56,5 +56,4 @@ def test_build_places_flex_message_validates_with_line_sdk() -> None:
         public_base_url="https://bot.example.com",
     )
     assert "1 間" in flex_msg.alt_text
-    assert flex_msg.quick_reply is not None
-    assert len(flex_msg.quick_reply.items) >= 2
+    assert flex_msg.quick_reply is None

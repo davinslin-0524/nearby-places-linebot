@@ -37,7 +37,6 @@ from app.services.flex_builder import (
     build_no_more_results_message,
     build_no_results_message,
     build_places_flex_message,
-    build_quick_reply,
     build_welcome_message,
 )
 from app.services.places import GooglePlacesError, GooglePlacesService, pick_lucky_place
@@ -291,10 +290,7 @@ async def _handle_message_event(
             )
         except GooglePlacesError as exc:
             logger.exception("Google Places API call failed: %s", exc)
-            reply = TextMessage(
-                text="抱歉，查詢附近地點時發生錯誤，請稍後再試一次 🙏",
-                quick_reply=build_quick_reply(include_location=True),
-            )
+            reply = TextMessage(text="抱歉，查詢附近地點時發生錯誤，請稍後再試一次 🙏")
 
         await line_bot_api.reply_message(
             ReplyMessageRequest(reply_token=event.reply_token, messages=[reply])
@@ -318,10 +314,7 @@ async def _handle_message_event(
                     )
                 except GooglePlacesError as exc:
                     logger.exception("Google Places API call failed: %s", exc)
-                    reply = TextMessage(
-                        text="抱歉，隨機推薦時發生錯誤，請稍後再試一次 🙏",
-                        quick_reply=build_quick_reply(include_location=True, include_lucky=True),
-                    )
+                    reply = TextMessage(text="抱歉，隨機推薦時發生錯誤，請稍後再試一次 🙏")
             await line_bot_api.reply_message(
                 ReplyMessageRequest(reply_token=event.reply_token, messages=[reply])
             )
@@ -342,10 +335,7 @@ async def _handle_message_event(
                     )
                 except GooglePlacesError as exc:
                     logger.exception("Google Places API call failed: %s", exc)
-                    reply = TextMessage(
-                        text="抱歉，載入更多推薦時發生錯誤，請稍後再試一次 🙏",
-                        quick_reply=build_quick_reply(include_location=True, include_more=True),
-                    )
+                    reply = TextMessage(text="抱歉，載入更多推薦時發生錯誤，請稍後再試一次 🙏")
             await line_bot_api.reply_message(
                 ReplyMessageRequest(reply_token=event.reply_token, messages=[reply])
             )
@@ -378,10 +368,7 @@ async def _handle_message_event(
                     )
                 except GooglePlacesError as exc:
                     logger.exception("Google Places API call failed: %s", exc)
-                    reply = TextMessage(
-                        text="抱歉，查詢附近地點時發生錯誤，請稍後再試一次 🙏",
-                        quick_reply=build_quick_reply(include_location=True),
-                    )
+                    reply = TextMessage(text="抱歉，查詢附近地點時發生錯誤，請稍後再試一次 🙏")
             else:
                 reply = build_category_selected_message(matched_category)
 
@@ -404,10 +391,7 @@ async def _handle_message_event(
                 )
             except GooglePlacesError as exc:
                 logger.exception("Google Places API call failed: %s", exc)
-                reply = TextMessage(
-                    text="抱歉，搜尋附近地點時發生錯誤，請稍後再試一次 🙏",
-                    quick_reply=build_quick_reply(include_location=True),
-                )
+                reply = TextMessage(text="抱歉，搜尋附近地點時發生錯誤，請稍後再試一次 🙏")
         else:
             reply = build_custom_query_selected_message(session.custom_query)
 

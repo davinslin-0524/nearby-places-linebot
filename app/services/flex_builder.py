@@ -305,18 +305,13 @@ def build_places_flex_message(
     category: PlaceCategory | str,
     public_base_url: str = "",
 ) -> FlexMessage:
-    """Build a LINE FlexMessage containing the nearby places carousel and Quick Reply."""
+    """Build a LINE FlexMessage containing the nearby places carousel."""
     carousel_dict = build_places_carousel_dict(places, public_base_url=public_base_url)
     label = category.label if isinstance(category, PlaceCategory) else category
     alt_text = f"附近找到 {len(places)} 間營業中且 4★ 以上的{label}"
     return FlexMessage(
         alt_text=alt_text,
         contents=FlexContainer.from_dict(carousel_dict),
-        quick_reply=build_quick_reply(
-            include_location=True,
-            include_more=True,
-            include_lucky=True,
-        ),
     )
 
 
@@ -348,12 +343,6 @@ def build_lucky_pick_flex_message(
     return FlexMessage(
         alt_text=alt_text,
         contents=FlexContainer.from_dict(bubble),
-        quick_reply=build_quick_reply(
-            include_location=True,
-            include_more=True,
-            include_lucky=True,
-            lucky_label="🎲 再抽一間",
-        ),
     )
 
 
@@ -363,16 +352,15 @@ def build_no_results_message(
     min_rating: float,
     min_review_count: int,
 ) -> TextMessage:
-    """Build a friendly empty-state message with Quick Reply options."""
+    """Build a friendly empty-state message."""
     radius_text = format_distance(radius_meters)
     target_label = _label_text(category)
     return TextMessage(
         text=(
             f"在方圓 {radius_text} 內沒有找到符合條件的 {target_label}\n"
             f"（條件：⭐ {min_rating:.1f} 星以上、💬 評論數 ≥ {min_review_count}、🟢 營業中）。\n\n"
-            "可以點選下方切換其他分類、輸入「我要更多推薦」擴大搜尋範圍，或直接打想找的關鍵字！"
+            "可點下方選單「更多推薦」擴大搜尋範圍、切換其他分類，或直接輸入想找的關鍵字！"
         ),
-        quick_reply=build_quick_reply(include_location=True, include_more=True),
     )
 
 
@@ -386,9 +374,8 @@ def build_no_more_results_message(
     return TextMessage(
         text=(
             f"在方圓 {radius_text} 內符合條件的 {target_label} 都已經推薦完囉！\n\n"
-            "可以直接點選下方切換其他分類、直接打任意關鍵字搜尋，或重新「📍 分享目前位置」。"
+            "可直接點下方選單切換其他分類、輸入任意關鍵字搜尋，或重新「分享目前位置」。"
         ),
-        quick_reply=build_quick_reply(include_location=True, include_more=False, include_lucky=True),
     )
 
 
@@ -396,10 +383,9 @@ def build_need_location_for_more_message() -> TextMessage:
     """Prompt the user to share their location before requesting more recommendations."""
     return TextMessage(
         text=(
-            "目前還沒有你的位置紀錄（或位置已超過 30 分鐘）。\n"
-            "請先點擊下方「📍 分享目前位置」，之後就能直接切換分類、打任意關鍵字搜尋，或點「🎲 幫我決定」囉！"
+            "目前還沒有你的位置紀錄。\n"
+            "請先點下方選單「分享目前位置」，之後就能直接切換分類、輸入任意關鍵字搜尋，或點「幫我決定」囉！"
         ),
-        quick_reply=build_quick_reply(include_location=True, include_more=False),
     )
 
 
@@ -408,9 +394,8 @@ def build_category_selected_message(category: PlaceCategory) -> TextMessage:
     return TextMessage(
         text=(
             f"已切換搜尋分類為 {category.emoji} {category.label}！\n"
-            "請點擊下方「📍 分享目前位置」，我會幫你找附近 4★ 以上、評論 ≥ 30 且營業中的好去處。"
+            "請點下方選單「分享目前位置」，我會幫你找附近 4★ 以上、評論 ≥ 30 且營業中的好去處。"
         ),
-        quick_reply=build_quick_reply(include_location=True),
     )
 
 
@@ -419,9 +404,8 @@ def build_custom_query_selected_message(query: str) -> TextMessage:
     return TextMessage(
         text=(
             f"已記下你想找「🔍 {query}」！\n"
-            "請先點擊下方「📍 分享目前位置」，我馬上幫你找附近 4★ 以上、評論 ≥ 30 且營業中的好去處。"
+            "請先點下方選單「分享目前位置」，我馬上幫你找附近 4★ 以上、評論 ≥ 30 且營業中的好去處。"
         ),
-        quick_reply=build_quick_reply(include_location=True),
     )
 
 
@@ -432,10 +416,9 @@ def build_welcome_message(current_category: PlaceCategory) -> TextMessage:
             "👋 嗨！我是附近高評價地點搜尋小幫手。\n\n"
             f"目前搜尋分類：{current_category.emoji} {current_category.label}\n"
             "篩選標準：⭐ 4.0 星以上 ｜ 💬 評論 ≥ 30 ｜ 🟢 營業中\n\n"
-            "先點下方「📍 分享目前位置」，之後就能：\n"
+            "先點下方選單「分享目前位置」，之後就能：\n"
             "• 直接點選分類按鈕（不用重傳位置）\n"
             "• 直接輸入任意關鍵字搜尋（如：牛肉麵、臭豆腐）\n"
-            "• 點「🎲 幫我決定」隨機抽一間！"
+            "• 點「幫我決定」隨機抽一間！"
         ),
-        quick_reply=build_quick_reply(include_location=True),
     )
