@@ -227,3 +227,67 @@ def test_webhook_switch_category_and_more_recommendations_without_resharing_loca
     assert search_mock.await_args_list[1].kwargs["category_key"] == "snack"
     assert search_mock.await_args_list[2].kwargs["radius_meters"] == 3000.0
 
+
+def test_webhook_free_text_search_and_lucky_pick() -> None:
+    secret = "test_secret"
+    cfg = Settings(
+        line_channel_secret=secret,
+        line_channel_access_token="test_token",
+        google_places_api_key="test_places_key",
+    )
+    app = create_app(cfg)
+
+    search_mock = AsyncMock(
+        side_effect=[
+            [_make_place(1)],
+            [_make_place(20), _make_place(21)],
+        ]
+    )
+    app.state.places_service.search_nearby = search_mock
+    client = TestClient(app)
+
+    with patch("app.main.AsyncMessagingApi.reply_message", new_callable=AsyncMock) as mock_reply:
+        _post_event(
+            client,
+            secret,
+            {
+                "id": "m10",
+                "type": "location",
+                "title": "樂華夜市",
+                "address": "新北市永和區",
+                "latitude": 25.0086,
+                "longitude": 121.5123,
+            },
+            "rt-10",
+        )
+        # Free-text keyword search
+        _post_event(
+            client,
+            secret,
+            {"id": "m11", "type": "text", "text": "牛肉麵", "quoteToken": "q11"},
+            "rt-11",
+        )
+        # Lucky pick #1 & #2 (must avoid repeating the same place back-to-back)
+        _post_event(
+            client,
+            secret,
+            {"id": "m12", "type": "text", "text": "幫我決定", "quoteToken": "q12"},
+            "rt-12",
+        )
+        _post_event(
+            client,
+            secret,
+            {"id": "m13", "type": "text", "text": "再抽一間", "quoteToken": "q13"},
+            "rt-13",
+        )
+
+    assert mock_reply.await_count == 4
+    assert search_mock.await_args_list[1].kwargs["custom_query"] == "牛肉麵"
+
+    lucky1 = mock_reply.await_args_list[2].args[0].messages[0]
+    lucky2 = mock_reply.await_args_list[3].args[0].messages[0]
+    assert lucky1.type == "flex" and "幫你選好了" in lucky1.alt_text
+    assert lucky2.type == "flex" and "幫你選好了" in lucky2.alt_text
+    assert lucky1.alt_text != lucky2.alt_text
+
+

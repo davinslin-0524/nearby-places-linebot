@@ -21,9 +21,20 @@ from app.utils.geo import format_distance
 def build_quick_reply(
     include_location: bool = True,
     include_more: bool = False,
+    include_lucky: bool = False,
+    lucky_label: str = "🎲 幫我決定",
 ) -> QuickReply:
-    """Build Quick Reply items for more recommendations, location, and categories."""
+    """Build Quick Reply items for lucky pick, more recommendations, location, and categories."""
     items: list[QuickReplyItem] = []
+    if include_lucky:
+        items.append(
+            QuickReplyItem(
+                action=MessageAction(
+                    label=lucky_label,
+                    text="幫我決定",
+                )
+            )
+        )
     if include_more:
         items.append(
             QuickReplyItem(
@@ -283,51 +294,101 @@ def build_places_carousel_dict(
     }
 
 
+def _label_text(target: PlaceCategory | str) -> str:
+    if isinstance(target, PlaceCategory):
+        return f"{target.emoji} {target.label}"
+    return target
+
+
 def build_places_flex_message(
     places: list[Place],
-    category: PlaceCategory,
+    category: PlaceCategory | str,
     public_base_url: str = "",
 ) -> FlexMessage:
     """Build a LINE FlexMessage containing the nearby places carousel and Quick Reply."""
     carousel_dict = build_places_carousel_dict(places, public_base_url=public_base_url)
-    alt_text = f"附近找到 {len(places)} 間營業中且 4★ 以上的{category.label}"
+    label = category.label if isinstance(category, PlaceCategory) else category
+    alt_text = f"附近找到 {len(places)} 間營業中且 4★ 以上的{label}"
     return FlexMessage(
         alt_text=alt_text,
         contents=FlexContainer.from_dict(carousel_dict),
-        quick_reply=build_quick_reply(include_location=True, include_more=True),
+        quick_reply=build_quick_reply(
+            include_location=True,
+            include_more=True,
+            include_lucky=True,
+        ),
+    )
+
+
+def build_lucky_pick_flex_message(
+    place: Place,
+    search_label: str,
+    public_base_url: str = "",
+) -> FlexMessage:
+    """Build a featured single Flex Bubble for the '🎲 幫我決定' lucky recommendation."""
+    bubble = build_place_bubble(place, public_base_url=public_base_url)
+    bubble["size"] = "mega"
+    bubble["header"] = {
+        "type": "box",
+        "layout": "vertical",
+        "backgroundColor": "#0F766E",
+        "paddingAll": "12px",
+        "contents": [
+            {
+                "type": "text",
+                "text": f"🎲 今天就決定去這間！（{search_label}）",
+                "color": "#FFFFFF",
+                "weight": "bold",
+                "size": "sm",
+                "wrap": True,
+            }
+        ],
+    }
+    alt_text = f"🎲 幫你選好了：{place.name}（★ {place.rating:.1f}，{format_distance(place.distance_meters)}）"
+    return FlexMessage(
+        alt_text=alt_text,
+        contents=FlexContainer.from_dict(bubble),
+        quick_reply=build_quick_reply(
+            include_location=True,
+            include_more=True,
+            include_lucky=True,
+            lucky_label="🎲 再抽一間",
+        ),
     )
 
 
 def build_no_results_message(
-    category: PlaceCategory,
+    category: PlaceCategory | str,
     radius_meters: float,
     min_rating: float,
     min_review_count: int,
 ) -> TextMessage:
     """Build a friendly empty-state message with Quick Reply options."""
     radius_text = format_distance(radius_meters)
+    target_label = _label_text(category)
     return TextMessage(
         text=(
-            f"在方圓 {radius_text} 內沒有找到符合條件的{category.emoji} {category.label}\n"
+            f"在方圓 {radius_text} 內沒有找到符合條件的 {target_label}\n"
             f"（條件：⭐ {min_rating:.1f} 星以上、💬 評論數 ≥ {min_review_count}、🟢 營業中）。\n\n"
-            "可以點選下方切換其他分類、輸入「我要更多推薦」擴大搜尋範圍，或重新分享位置！"
+            "可以點選下方切換其他分類、輸入「我要更多推薦」擴大搜尋範圍，或直接打想找的關鍵字！"
         ),
         quick_reply=build_quick_reply(include_location=True, include_more=True),
     )
 
 
 def build_no_more_results_message(
-    category: PlaceCategory,
+    category: PlaceCategory | str,
     max_radius_meters: float,
 ) -> TextMessage:
     """Inform the user that all matching places up to max_radius have already been shown."""
     radius_text = format_distance(max_radius_meters)
+    target_label = _label_text(category)
     return TextMessage(
         text=(
-            f"在方圓 {radius_text} 內符合條件的 {category.emoji} {category.label} 都已經推薦完囉！\n\n"
-            "可以直接點選下方切換其他分類（不用重傳位置），或重新「📍 分享目前位置」搜尋新地點。"
+            f"在方圓 {radius_text} 內符合條件的 {target_label} 都已經推薦完囉！\n\n"
+            "可以直接點選下方切換其他分類、直接打任意關鍵字搜尋，或重新「📍 分享目前位置」。"
         ),
-        quick_reply=build_quick_reply(include_location=True, include_more=False),
+        quick_reply=build_quick_reply(include_location=True, include_more=False, include_lucky=True),
     )
 
 
@@ -336,7 +397,7 @@ def build_need_location_for_more_message() -> TextMessage:
     return TextMessage(
         text=(
             "目前還沒有你的位置紀錄（或位置已超過 30 分鐘）。\n"
-            "請先點擊下方「📍 分享目前位置」，之後就能直接切換分類或輸入「我要更多推薦」囉！"
+            "請先點擊下方「📍 分享目前位置」，之後就能直接切換分類、打任意關鍵字搜尋，或點「🎲 幫我決定」囉！"
         ),
         quick_reply=build_quick_reply(include_location=True, include_more=False),
     )
@@ -353,6 +414,17 @@ def build_category_selected_message(category: PlaceCategory) -> TextMessage:
     )
 
 
+def build_custom_query_selected_message(query: str) -> TextMessage:
+    """Acknowledge free-text keyword and prompt the user to share their location."""
+    return TextMessage(
+        text=(
+            f"已記下你想找「🔍 {query}」！\n"
+            "請先點擊下方「📍 分享目前位置」，我馬上幫你找附近 4★ 以上、評論 ≥ 30 且營業中的好去處。"
+        ),
+        quick_reply=build_quick_reply(include_location=True),
+    )
+
+
 def build_welcome_message(current_category: PlaceCategory) -> TextMessage:
     """Build a usage prompt asking the user to share their location."""
     return TextMessage(
@@ -360,7 +432,10 @@ def build_welcome_message(current_category: PlaceCategory) -> TextMessage:
             "👋 嗨！我是附近高評價地點搜尋小幫手。\n\n"
             f"目前搜尋分類：{current_category.emoji} {current_category.label}\n"
             "篩選標準：⭐ 4.0 星以上 ｜ 💬 評論 ≥ 30 ｜ 🟢 營業中\n\n"
-            "先點擊下方「📍 分享目前位置」，之後可直接點選分類或輸入「我要更多推薦」，不用重複傳位置！"
+            "先點下方「📍 分享目前位置」，之後就能：\n"
+            "• 直接點選分類按鈕（不用重傳位置）\n"
+            "• 直接輸入任意關鍵字搜尋（如：牛肉麵、臭豆腐）\n"
+            "• 點「🎲 幫我決定」隨機抽一間！"
         ),
         quick_reply=build_quick_reply(include_location=True),
     )
