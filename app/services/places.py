@@ -3,7 +3,6 @@
 import asyncio
 from datetime import datetime, timedelta, timezone
 import math
-import random
 import re
 from typing import Any, Optional
 from urllib.parse import quote_plus
@@ -113,18 +112,6 @@ def compute_place_score(place: Place) -> float:
     review_score = min(1.0, max(0.0, (review_log - min_log) / (max_log - min_log)))
 
     return 0.40 * distance_score + 0.35 * rating_score + 0.25 * review_score
-
-
-def pick_lucky_place(
-    places: list[Place],
-    exclude_place_id: Optional[str] = None,
-) -> Optional[Place]:
-    """Select one place via score-weighted random choice, avoiding immediate repeats."""
-    if not places:
-        return None
-    candidates = [p for p in places if p.place_id != exclude_place_id] or places
-    weights = [max(compute_place_score(p), 0.05) ** 2 for p in candidates]
-    return random.choices(candidates, weights=weights, k=1)[0]
 
 
 def parse_and_filter_places(
@@ -273,18 +260,14 @@ class GooglePlacesService:
         longitude: float,
         category_key: str = DEFAULT_CATEGORY_KEY,
         radius_meters: Optional[float] = None,
-        custom_query: Optional[str] = None,
     ) -> list[Place]:
-        """Run all category search_queries (or a custom free-text query) concurrently (OR union)."""
+        """Run all category search_queries concurrently (OR union), deduplicate, filter, and sort."""
         if not self.settings.google_places_api_key:
             raise GooglePlacesError("GOOGLE_PLACES_API_KEY is not configured.")
 
+        category = CATEGORIES.get(category_key, CATEGORIES[DEFAULT_CATEGORY_KEY])
         radius = radius_meters if radius_meters is not None else self.settings.search_radius_meters
-        if custom_query and custom_query.strip():
-            queries: tuple[str, ...] = (custom_query.strip(),)
-        else:
-            category = CATEGORIES.get(category_key, CATEGORIES[DEFAULT_CATEGORY_KEY])
-            queries = category.search_queries or (category.label,)
+        queries = category.search_queries or (category.label,)
         # Places API (New) Text Search minRating accepts 0.5 increments (0.0 to 5.0)
         api_min_rating = max(0.0, min(5.0, math.floor(self.settings.min_rating * 2) / 2))
 

@@ -33,10 +33,6 @@ class Settings(BaseSettings):
     # Example: https://your-service.onrender.com
     public_base_url: str = ""
 
-    # Firestore persistence for user location & preferences (auto-falls back to memory if unavailable)
-    use_firestore: bool = True
-    firestore_collection: str = "linebot_sessions"
-
 
 @lru_cache
 def get_settings() -> Settings:

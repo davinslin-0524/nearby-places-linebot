@@ -136,32 +136,6 @@ MORE_RECOMMENDATIONS_KEYWORDS: tuple[str, ...] = (
     "more",
 )
 
-LUCKY_PICK_KEYWORDS: tuple[str, ...] = (
-    "幫我決定",
-    "再抽一間",
-    "隨機",
-    "抽一間",
-    "吃什麼",
-    "隨便",
-    "random",
-    "lucky",
-)
-
-GREETING_OR_HELP_KEYWORDS: tuple[str, ...] = (
-    "嗨",
-    "哈囉",
-    "你好",
-    "您好",
-    "hi",
-    "hello",
-    "help",
-    "說明",
-    "幫助",
-    "使用說明",
-    "?",
-    "？",
-)
-
 
 def is_more_recommendations_text(text: str) -> bool:
     """Return True if the user is asking for more recommendations at their last location."""
@@ -169,22 +143,6 @@ def is_more_recommendations_text(text: str) -> bool:
     if not normalized:
         return False
     return any(kw in normalized for kw in MORE_RECOMMENDATIONS_KEYWORDS)
-
-
-def is_lucky_pick_text(text: str) -> bool:
-    """Return True if the user wants a weighted-random single recommendation."""
-    normalized = text.strip().lower()
-    if not normalized:
-        return False
-    return any(kw in normalized for kw in LUCKY_PICK_KEYWORDS)
-
-
-def is_greeting_or_help_text(text: str) -> bool:
-    """Return True if the text is a short greeting or help request."""
-    normalized = text.strip().lower()
-    if not normalized:
-        return True
-    return normalized in GREETING_OR_HELP_KEYWORDS
 
 
 def match_category_from_text(text: str) -> Optional[PlaceCategory]:
